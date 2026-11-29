@@ -22,6 +22,13 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      - name: Scope (documentation-only changes skip the heavy steps)
+        id: scope
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: sh scripts/ci-scope.sh
+
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
@@ -32,12 +39,14 @@ jobs:
       # builds it. planetest finds it through DENDRITE_PLANE_TEST_BIN. Each sidecar is taken from the release tag
       # named by its repository variable (DENDRITE_PLANE_REF, default v0.2.0; DENDRITE_RAG_REF, default v0.2.0), so a release
       # builds against the sidecars it shipped with. scripts/check-release-refs.sh allows only main or a vX.Y.Z tag.
+        if: steps.scope.outputs.code == 'true'
       - name: Check out the dendrite-plane sidecar
         uses: actions/checkout@v4
         with:
           repository: yasuomaidana/dendrite-plane-rs
           ref: ${{ vars.DENDRITE_PLANE_REF || 'v0.2.0' }}
           path: .ci/dendrite-plane-rs
+        if: steps.scope.outputs.code == 'true'
 
       - name: Check out the dendrite-rag sidecar
         uses: actions/checkout@v4
@@ -47,15 +56,18 @@ jobs:
           path: .ci/dendrite-rag-rs
 
       # The UI parsers read component props through dendrite-core's ast.component_props, which ships from v0.2.0.
+        if: steps.scope.outputs.code == 'true'
       - name: Check out the dendrite-core sidecar
         uses: actions/checkout@v4
         with:
           repository: yasuomaidana/dendrite-core-rs
           ref: ${{ vars.DENDRITE_CORE_REF || 'v0.2.0' }}
           path: .ci/dendrite-core-rs
+        if: steps.scope.outputs.code == 'true'
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
+        if: steps.scope.outputs.code == 'true'
 
       - name: Cache the sidecar builds
         uses: Swatinem/rust-cache@v2
@@ -64,6 +76,7 @@ jobs:
             .ci/dendrite-plane-rs
             .ci/dendrite-rag-rs
             .ci/dendrite-core-rs
+        if: steps.scope.outputs.code == 'true'
 
       - name: Build the sidecars
         run: |
@@ -76,24 +89,29 @@ jobs:
             echo "DENDRITE_DENDRITE_RAG_BIN=$GITHUB_WORKSPACE/.ci/dendrite-rag-rs/target/release/dendrite-rag"
             echo "DENDRITE_DENDRITE_CORE_BIN=$GITHUB_WORKSPACE/.ci/dendrite-core-rs/target/release/dendrite-core"
           } >> "$GITHUB_ENV"
+        if: steps.scope.outputs.code == 'true'
 
       - name: Run Tests (race detector)
         run: |
           go test -race ./...
+        if: steps.scope.outputs.code == 'true'
 
       - name: Coverage Ratchet (no package may drop; goal 100%)
         run: |
           # Fails when any package falls below .github/coverage_baseline.json or a new package starts below 100%.
           go run ./cmd/dendrite allostasis coverage --ratchet
+        if: steps.scope.outputs.code == 'true'
 
       - name: Verify Documentation Reference Audit (--strict)
         run: |
           go run ./cmd/dendrite codex audit --strict
+        if: steps.scope.outputs.code == 'true'
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4 # exact, so the build does not change under us; raise it deliberately
+        if: steps.scope.outputs.code == 'true'
 
       - name: Run Bun Tests & Build
         run: |
@@ -104,11 +122,13 @@ jobs:
           else
             bun test
           fi
+        if: steps.scope.outputs.code == 'true'
 
       - name: Set up uv (Python)
         uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
+        if: steps.scope.outputs.code == 'true'
 
       - name: Verify Python Environment with uv
         run: |
@@ -116,3 +136,4 @@ jobs:
           if [ -f "scripts/pyproject.toml" ]; then
             cd scripts && uv pip list || true
           fi
+        if: steps.scope.outputs.code == 'true'
