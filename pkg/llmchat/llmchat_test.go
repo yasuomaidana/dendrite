@@ -161,3 +161,24 @@ func TestJSONModeAsksForAnObjectAndFallsBackWhenTheGatewayRefuses(t *testing.T) 
 		t.Errorf("with JSON it is sent: %v", plain)
 	}
 }
+
+func TestSchemaAsksForJSONSchemaAndFallsBackWhenTheGatewayRefuses(t *testing.T) {
+	var sent map[string]any
+	c := gateway(t, 200, "{}", &sent)
+	c.Schema = json.RawMessage(`{"type":"object"}`)
+	if _, err := c.Complete(context.Background(), "s", "u"); err != nil {
+		t.Fatal(err)
+	}
+	format, _ := sent["response_format"].(map[string]any)
+	spec, _ := format["json_schema"].(map[string]any)
+	if format["type"] != "json_schema" || spec["strict"] != true || spec["schema"] == nil {
+		t.Errorf("response_format = %v, want a strict json_schema", sent["response_format"])
+	}
+	var seen []bool
+	refusing := optionalJSONGateway(t, http.StatusBadRequest, &seen)
+	refusing.JSON = false
+	refusing.Schema = json.RawMessage(`{"type":"object"}`)
+	if got, err := refusing.Complete(context.Background(), "s", "u"); err != nil || got != "{}" || len(seen) != 2 || !seen[0] || seen[1] {
+		t.Errorf("a refused schema is asked again without it: %q, %v, %v", got, err, seen)
+	}
+}
