@@ -17,10 +17,10 @@ const gatewayInfo = `{"data": [
  {"model_name": "hf-deepseek", "litellm_params": {"model": "openai/deepseek", "api_base": "http://tgi-node:8080/v1"}, "model_info": {"mode": "chat", "input_cost_per_token": 0}}
 ]}`
 
-func gatewayModels(t *testing.T) []gatewayModel {
+func gatewayModels(t *testing.T) []GatewayModel {
 	t.Helper()
 	var info struct {
-		Data []gatewayModel `json:"data"`
+		Data []GatewayModel `json:"data"`
 	}
 	if err := json.Unmarshal([]byte(gatewayInfo), &info); err != nil {
 		t.Fatal(err)
@@ -102,10 +102,10 @@ func TestPreferLocalModelAsksTheGatewayOncePerMinute(t *testing.T) {
 func TestPickLocalSkipsUnknownEndpointsAndFailsWhenNothingAnswers(t *testing.T) {
 	clearEndpoints(t)
 	free := 0.0
-	unknown := gatewayModel{ModelName: "elsewhere"}
+	unknown := GatewayModel{ModelName: "elsewhere"}
 	unknown.ModelInfo.InputCostPerToken = &free
 	unknown.LiteLLMParams.APIBase = "http://nowhere.invalid:9/v1"
-	if got, ok := pickLocal([]gatewayModel{unknown}, func(string) bool { return true }); ok {
+	if got, ok := pickLocal([]GatewayModel{unknown}, func(string) bool { return true }); ok {
 		t.Fatalf("a model on an unknown engine is not a choice: %+v", got)
 	}
 	if got, ok := pickLocal(gatewayModels(t), func(string) bool { return false }); ok {
