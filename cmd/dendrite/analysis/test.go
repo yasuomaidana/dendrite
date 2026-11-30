@@ -2,6 +2,7 @@ package analysis
 
 import (
 	"Dendrite/cmd/dendrite/internal/cli"
+	"Dendrite/cmd/dendrite/testintel"
 	"Dendrite/pkg/testgen"
 	"Dendrite/pkg/uitest"
 	"context"
@@ -18,8 +19,9 @@ func NewReflexCmd() *cobra.Command {
 		"test", "myotatic-reflex", "tst")
 	cmd.Example = "dendrite reflex auto pkg/env/detector.go\n" +
 		"dendrite reflex auto --file pkg/env/detector.go --with-testcontainers\n" +
-		"dendrite reflex ui --base-url http://127.0.0.1:3456"
-	cmd.AddCommand(newReflexAutoCmd(), newReflexUICmd())
+		"dendrite reflex ui --base-url http://127.0.0.1:3456\n" +
+		"dendrite test models --offline"
+	cmd.AddCommand(newReflexAutoCmd(), newReflexUICmd(), testintel.NewModelsCmd())
 	return cmd
 }
 
