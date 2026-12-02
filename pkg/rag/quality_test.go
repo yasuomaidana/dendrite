@@ -95,3 +95,37 @@ func TestQualityRefusesWhatItCannotRunAndSaysHowToFixIt(t *testing.T) {
 		t.Errorf("no sidecar: %v", err)
 	}
 }
+
+func TestTestRAGIndexesAndBindsThroughTheSidecar(t *testing.T) {
+	ragtest.UseStandin(t, "1.17.0")
+	r, ctx, dir := NewRetriever(), context.Background(), t.TempDir()
+	var index struct{ Namespaces map[string]int }
+	if err := r.TestRAG(ctx, dir, "test_rag.index", map[string]interface{}{"chunks": []map[string]string{{"symbol": "loginAs"}}}, &index); err != nil {
+		t.Fatal(err)
+	}
+	if index.Namespaces["test_helpers"] != 1 {
+		t.Errorf("index = %+v", index)
+	}
+	var bind struct{ Results []struct{ Decision string } }
+	params := map[string]interface{}{"steps": []map[string]string{{"id": "s1", "text": "log in"}}, "thresholds": map[string]float64{"reuse": 0.8}}
+	if err := r.TestRAG(ctx, dir, "test_rag.bind", params, &bind); err != nil {
+		t.Fatal(err)
+	}
+	if len(bind.Results) != 1 || bind.Results[0].Decision != "REUSE" {
+		t.Errorf("bind = %+v", bind)
+	}
+}
+
+func TestTestRAGRefusesOtherFamiliesAndOldSidecars(t *testing.T) {
+	ragtest.UseStandin(t, "1.16.0")
+	r, ctx, dir := NewRetriever(), context.Background(), t.TempDir()
+	if err := r.TestRAG(ctx, dir, "quality.loc", nil, nil); err == nil || !strings.Contains(err.Error(), `unknown test_rag method "quality.loc"`) {
+		t.Errorf("a quality method through TestRAG: %v", err)
+	}
+	if err := r.Quality(ctx, dir, "test_rag.bind", nil, nil); err == nil || !strings.Contains(err.Error(), `unknown quality method "test_rag.bind"`) {
+		t.Errorf("a test_rag method through Quality: %v", err)
+	}
+	if err := r.TestRAG(ctx, dir, "test_rag.bind", nil, nil); err == nil || !strings.Contains(err.Error(), "needs 1.17") {
+		t.Errorf("a 1.16 sidecar: %v", err)
+	}
+}
