@@ -34,7 +34,7 @@ func NewRunCmd() *cobra.Command {
 		Long: "--e2e runs `npx playwright test --reporter=json` in --dir and writes the result as JSON to --out.\n" +
 			"--load converts --from-har with har-to-k6, adds the --threshold checks and runs k6; it fails when a\n" +
 			"threshold does not hold. No model is called: regressions are plain tool runs.",
-		Example: "dendrite test run --e2e --dir ../mapi e2e/login.spec.ts\n" +
+		Example: "dendrite test run --e2e --dir ../web-app e2e/login.spec.ts\n" +
 			"dendrite test run --load --from-har e2e.har --threshold 'http_req_duration=p(95)<500' --vus 5 --duration 30s",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if f.e2e == f.load {
