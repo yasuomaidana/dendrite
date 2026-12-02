@@ -1,5 +1,5 @@
 // Package eval measures Test Intelligence (DEN-957) against the labelled data in docs/specs/test-intel: the
-// step->helper gold set mined from Dendrite, core-rs, rag-rs and MAPI (DEN-952), and the cukereuse pairs.
+// step->helper gold set mined from Dendrite, core-rs and rag-rs (DEN-952), and the cukereuse pairs.
 package eval
 
 import (
