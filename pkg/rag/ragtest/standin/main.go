@@ -16,6 +16,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -53,6 +54,30 @@ type params struct {
 		ID   string `json:"id"`
 		Text string `json:"text"`
 	} `json:"documents"`
+	Steps []struct {
+		ID   string `json:"id"`
+		Text string `json:"text"`
+	} `json:"steps"`
+	Thresholds struct {
+		Reuse float64 `json:"reuse"`
+	} `json:"thresholds"`
+	Chunks []json.RawMessage `json:"chunks"`
+}
+
+// bindStep binds a step that mentions logging in to the stand-in's one helper, with a confidence of 0.9, and
+// leaves every other step without candidates.
+func bindStep(id, text string, reuse float64) map[string]interface{} {
+	b := map[string]interface{}{"step_id": id, "normalized_hash": fmt.Sprintf("%032x", len(text)), "candidates": []interface{}{},
+		"decision": "CREATE_NEW", "confidence": 0.0, "matched_by": "none"}
+	if strings.Contains(strings.ToLower(text), "log") {
+		b["candidates"] = []map[string]interface{}{{"symbol": "loginAs", "kind": "helper", "signature": "export async function loginAs(page: Page, user: User)",
+			"import_path": "e2e/helpers/auth", "file": "e2e/helpers/auth.ts", "line_start": 4, "namespace": "test_helpers", "score": 0.9}}
+		b["confidence"], b["matched_by"] = 0.9, "reranked"
+		if 0.9 >= reuse {
+			b["decision"] = "REUSE"
+		}
+	}
+	return b
 }
 
 type hit struct {
@@ -75,217 +100,255 @@ func main() {
 		if err := json.Unmarshal(in.Bytes(), &req); err != nil {
 			continue
 		}
-		if log := os.Getenv("STANDIN_LOG"); log != "" && req.Method != "health" {
-			if f, err := os.OpenFile(log, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
-				_, _ = f.WriteString(req.Method + " " + string(req.Params) + "\n")
-				_ = f.Close()
-			}
-		}
-		var p params
-		_ = json.Unmarshal(req.Params, &p)
-		resp := map[string]interface{}{"jsonrpc": "2.0", "id": req.ID}
-		switch {
-		case req.Method == "health":
-			protocol := "1.9.0"
-			if v := os.Getenv("STANDIN_PROTOCOL"); v != "" {
-				protocol = v
-			}
-			resp["result"] = map[string]interface{}{
-				"name":     "dendrite-rag",
-				"version":  "0.1.0",
-				"protocol": protocol,
-				"features": []string{"sqlite", "hnsw", "candle-metal"},
-			}
-		case req.Method == os.Getenv("STANDIN_FAIL"):
-			resp["error"] = map[string]interface{}{"code": -32000, "message": "boom", "data": map[string]string{"kind": "index"}}
-		case req.Method == "index":
-			resp["result"] = map[string]interface{}{"files_scanned": 1, "files_changed": 1, "embed_pending": 7, "embed_ms": 40, "embed_error": os.Getenv("STANDIN_EMBED_ERROR")}
-		case req.Method == "settings":
-			resp["result"] = map[string]interface{}{"settings": map[string]interface{}{"ask": map[string]string{"local_model": os.Getenv("STANDIN_ASK_LOCAL_MODEL")}}}
-		case req.Method == "status":
-			status := map[string]interface{}{"files": 1, "chunks": 14, "vectors": 7, "embed_coverage": 0.5}
-			if w := os.Getenv("STANDIN_WARN"); w != "" {
-				status["warnings"] = []string{w}
-			}
-			resp["result"] = status
-		case req.Method == "embedders":
-			resp["result"] = map[string]interface{}{
-				"backends": []map[string]interface{}{
-					{"name": "bge-small-en-v1.5", "kind": "candle-metal", "dimension": 384, "loaded": true},
-				},
-				"active": "bge-small-en-v1.5",
-			}
-		case req.Method == "purge":
-			resp["result"] = map[string]interface{}{"purged": true, "chunks_removed": 14}
-		case req.Method == "symbols.definitions":
-			resp["result"] = map[string]interface{}{
-				"symbols": []map[string]interface{}{
-					{"name": "LocateBinary", "path": "pkg/demo/demo.go", "line": 4, "kind": "function"},
-				},
-			}
-		case req.Method == "symbols.references":
-			resp["result"] = map[string]interface{}{
-				"references": []map[string]interface{}{
-					{"name": "LocateBinary", "path": "pkg/rag/retriever.go", "line": 45, "kind": "call"},
-				},
-			}
-		case req.Method == "grep":
-			resp["result"] = map[string]interface{}{
-				"matches": []map[string]interface{}{
-					{"path": "pkg/demo/demo.go", "line": 4, "content": "func LocateBinary() {"},
-				},
-			}
-		case req.Method == "history.search":
-			resp["result"] = map[string]interface{}{
-				"hits": []map[string]interface{}{
-					{"commit": "649d054", "author": "dev", "date": "2026-10-25", "message": "feat: RAG 1.9.0"},
-				},
-			}
-		case req.Method == "sync":
-			resp["result"] = map[string]interface{}{"pushed": 0, "pulled": 0, "synchronized": true}
-		case req.Method == "pull":
-			resp["result"] = map[string]interface{}{"pulled": 0, "remote": "origin"}
-		case req.Method == "push":
-			resp["result"] = map[string]interface{}{"pushed": 0, "remote": "origin"}
-		case req.Method == "ask":
-			if r, failure := ask(p); failure != "" {
-				resp["error"] = map[string]interface{}{"code": -32000, "message": failure, "data": map[string]string{"kind": "llm"}}
-			} else {
-				resp["result"] = r
-			}
-		case strings.HasPrefix(req.Method, "quality."):
-			resp["result"] = quality(req.Method, p.Root, req.Params)
-		case req.Method == "rank":
-			resp["result"] = map[string]interface{}{"ranked": rank(p)}
-		case req.Method == "chunks.get":
-			resp["result"] = map[string]interface{}{"hits": chunks(p)}
-		case req.Method == "search":
-			resp["result"] = map[string]interface{}{"hits": matches(p)}
-		case req.Method == "context":
-			hits := matches(p)
-			if p.Detail == "map" {
-				for i := range hits {
-					hits[i].Content = strings.SplitN(hits[i].Content, "\n", 2)[0]
-					hits[i].Outline = true
-				}
-			}
-			tokens := 0
-			for _, h := range hits {
-				tokens += len(h.Content) / 4
-			}
-			rem := 8000
-			resp["result"] = map[string]interface{}{
-				"spans":                   hits,
-				"tokens":                  tokens,
-				"abstained":               os.Getenv("STANDIN_ABSTAIN") == "1",
-				"embed_tokens":            12,
-				"budget_tokens_remaining": rem,
-			}
-		case req.Method == "graph.communities":
-			resp["result"] = map[string]interface{}{
-				"communities": []map[string]interface{}{
-					{
-						"id":    1,
-						"label": "pkg/demo · LocateBinary",
-						"size":  1,
-						"files": []string{"pkg/demo/demo.go"},
-						"top_symbols": []map[string]interface{}{
-							{
-								"name":      "LocateBinary",
-								"path":      "pkg/demo/demo.go",
-								"line":      4,
-								"in_degree": 25,
-							},
-						},
-						"summary": "Community pkg/demo · LocateBinary: 1 files in pkg/demo (1).",
-					},
-				},
-			}
-		case req.Method == "graph.god_nodes":
-			resp["result"] = map[string]interface{}{
-				"nodes": []map[string]interface{}{
-					{
-						"symbol":          "LocateBinary",
-						"path":            "pkg/demo/demo.go",
-						"line":            4,
-						"in_degree":       25,
-						"out_degree":      0,
-						"used_from_files": 3,
-						"community": map[string]interface{}{
-							"id":    1,
-							"label": "pkg/demo",
-						},
-						"summary": "Symbol LocateBinary in pkg/demo/demo.go:4 with 25 users.",
-					},
-				},
-			}
-		case req.Method == "graph.path":
-			fromNode := p.From
-			if fromNode == "" {
-				fromNode = "Run"
-			}
-			toNode := p.To
-			if toNode == "" {
-				toNode = "LocateBinary"
-			}
-			resp["result"] = map[string]interface{}{
-				"found":    true,
-				"directed": true,
-				"level":    "symbol",
-				"steps": []map[string]interface{}{
-					{
-						"node":     fromNode,
-						"location": "pkg/demo/from.go:1",
-					},
-					{
-						"node":     toNode,
-						"location": "pkg/demo/to.go:10",
-						"via":      "call",
-					},
-				},
-			}
-		case req.Method == "graph.explain":
-			target := p.Target
-			if target == "" {
-				target = "LocateBinary"
-			}
-			resp["result"] = map[string]interface{}{
-				"matches": []map[string]interface{}{
-					{
-						"kind":   "symbol",
-						"symbol": target,
-						"sites": []map[string]interface{}{
-							{
-								"path":  "pkg/demo/demo.go",
-								"line":  4,
-								"chunk": "pkg/demo/demo.go#1",
-							},
-						},
-						"community": map[string]interface{}{
-							"id":    1,
-							"label": "pkg/demo",
-						},
-						"god_node":   true,
-						"in_degree":  25,
-						"out_degree": 0,
-						"users": []map[string]interface{}{
-							{
-								"symbol": "Run",
-								"path":   "pkg/rag/retriever.go",
-								"line":   45,
-								"kind":   "call",
-							},
-						},
-						"uses":    []map[string]interface{}{},
-						"summary": "Symbol " + target + " in pkg/demo/demo.go:4.",
-					},
-				},
-			}
-		default:
-			resp["error"] = map[string]interface{}{"code": -32601, "message": "method not found"}
-		}
-		_ = out.Encode(resp)
+		logCall(req)
+		_ = out.Encode(respond(req))
 	}
+}
+
+// logCall appends every call but health to $STANDIN_LOG, when set.
+func logCall(req request) {
+	log := os.Getenv("STANDIN_LOG")
+	if log == "" || req.Method == "health" {
+		return
+	}
+	if f, err := os.OpenFile(log, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+		_, _ = f.WriteString(req.Method + " " + string(req.Params) + "\n")
+		_ = f.Close()
+	}
+}
+
+// respond answers one request.
+func respond(req request) map[string]interface{} {
+	var p params
+	_ = json.Unmarshal(req.Params, &p)
+	resp := map[string]interface{}{"jsonrpc": "2.0", "id": req.ID}
+	switch {
+	case req.Method == "health":
+		resp["result"] = health()
+	case req.Method == os.Getenv("STANDIN_FAIL"):
+		resp["error"] = map[string]interface{}{"code": -32000, "message": "boom", "data": map[string]string{"kind": "index"}}
+	case strings.HasPrefix(req.Method, "quality."):
+		resp["result"] = quality(req.Method, p.Root, req.Params)
+	case handlers[req.Method] != nil:
+		handlers[req.Method](req, p, resp)
+	default:
+		resp["error"] = map[string]interface{}{"code": -32601, "message": "method not found"}
+	}
+	return resp
+}
+
+// health reports $STANDIN_PROTOCOL (1.9.0 when unset).
+func health() map[string]interface{} {
+	protocol := "1.9.0"
+	if v := os.Getenv("STANDIN_PROTOCOL"); v != "" {
+		protocol = v
+	}
+	return map[string]interface{}{
+		"name":     "dendrite-rag",
+		"version":  "0.1.0",
+		"protocol": protocol,
+		"features": []string{"sqlite", "hnsw", "candle-metal"},
+	}
+}
+
+// listOf answers {key: [item]}.
+func listOf(key string, item map[string]interface{}) func(request, params, map[string]interface{}) {
+	return func(_ request, _ params, resp map[string]interface{}) {
+		resp["result"] = map[string]interface{}{key: []map[string]interface{}{item}}
+	}
+}
+
+// handlers answers each plain method; main keeps health, the forced failure and the quality family.
+var handlers = map[string]func(req request, p params, resp map[string]interface{}){
+	"index": func(req request, p params, resp map[string]interface{}) {
+		resp["result"] = map[string]interface{}{"files_scanned": 1, "files_changed": 1, "embed_pending": 7, "embed_ms": 40, "embed_error": os.Getenv("STANDIN_EMBED_ERROR")}
+	},
+	"settings": func(req request, p params, resp map[string]interface{}) {
+		resp["result"] = map[string]interface{}{"settings": map[string]interface{}{"ask": map[string]string{"local_model": os.Getenv("STANDIN_ASK_LOCAL_MODEL")}}}
+	},
+	"status": func(req request, p params, resp map[string]interface{}) {
+		status := map[string]interface{}{"files": 1, "chunks": 14, "vectors": 7, "embed_coverage": 0.5}
+		if w := os.Getenv("STANDIN_WARN"); w != "" {
+			status["warnings"] = []string{w}
+		}
+		resp["result"] = status
+	},
+	"embedders": func(req request, p params, resp map[string]interface{}) {
+		resp["result"] = map[string]interface{}{
+			"backends": []map[string]interface{}{
+				{"name": "bge-small-en-v1.5", "kind": "candle-metal", "dimension": 384, "loaded": true},
+			},
+			"active": "bge-small-en-v1.5",
+		}
+	},
+	"test_rag.index": func(req request, p params, resp map[string]interface{}) {
+		resp["result"] = map[string]interface{}{"namespaces": map[string]int{"test_helpers": len(p.Chunks)}, "embedder_used": "none"}
+	},
+	"test_rag.bind": func(req request, p params, resp map[string]interface{}) {
+		var results []interface{}
+		for _, st := range p.Steps {
+			results = append(results, bindStep(st.ID, st.Text, p.Thresholds.Reuse))
+		}
+		resp["result"] = map[string]interface{}{"results": results, "embedder_used": "none", "reranker_used": "none",
+			"degraded": os.Getenv("STANDIN_DEGRADED") != ""}
+	},
+	"purge": func(req request, p params, resp map[string]interface{}) {
+		resp["result"] = map[string]interface{}{"purged": true, "chunks_removed": 14}
+	},
+	"symbols.definitions": listOf("symbols", map[string]interface{}{"name": "LocateBinary", "path": "pkg/demo/demo.go", "line": 4, "kind": "function"}),
+	"symbols.references":  listOf("references", map[string]interface{}{"name": "LocateBinary", "path": "pkg/rag/retriever.go", "line": 45, "kind": "call"}),
+	"grep":                listOf("matches", map[string]interface{}{"path": "pkg/demo/demo.go", "line": 4, "content": "func LocateBinary() {"}),
+	"history.search":      listOf("hits", map[string]interface{}{"commit": "649d054", "author": "dev", "date": "2026-10-25", "message": "feat: RAG 1.9.0"}),
+	"sync": func(req request, p params, resp map[string]interface{}) {
+		resp["result"] = map[string]interface{}{"pushed": 0, "pulled": 0, "synchronized": true}
+	},
+	"pull": func(req request, p params, resp map[string]interface{}) {
+		resp["result"] = map[string]interface{}{"pulled": 0, "remote": "origin"}
+	},
+	"push": func(req request, p params, resp map[string]interface{}) {
+		resp["result"] = map[string]interface{}{"pushed": 0, "remote": "origin"}
+	},
+	"ask": func(req request, p params, resp map[string]interface{}) {
+		if r, failure := ask(p); failure != "" {
+			resp["error"] = map[string]interface{}{"code": -32000, "message": failure, "data": map[string]string{"kind": "llm"}}
+		} else {
+			resp["result"] = r
+		}
+	},
+	"rank": func(req request, p params, resp map[string]interface{}) {
+		resp["result"] = map[string]interface{}{"ranked": rank(p)}
+	},
+	"chunks.get": func(req request, p params, resp map[string]interface{}) {
+		resp["result"] = map[string]interface{}{"hits": chunks(p)}
+	},
+	"search": func(req request, p params, resp map[string]interface{}) {
+		resp["result"] = map[string]interface{}{"hits": matches(p)}
+	},
+	"context": func(req request, p params, resp map[string]interface{}) {
+		hits := matches(p)
+		if p.Detail == "map" {
+			for i := range hits {
+				hits[i].Content = strings.SplitN(hits[i].Content, "\n", 2)[0]
+				hits[i].Outline = true
+			}
+		}
+		tokens := 0
+		for _, h := range hits {
+			tokens += len(h.Content) / 4
+		}
+		rem := 8000
+		resp["result"] = map[string]interface{}{
+			"spans":                   hits,
+			"tokens":                  tokens,
+			"abstained":               os.Getenv("STANDIN_ABSTAIN") == "1",
+			"embed_tokens":            12,
+			"budget_tokens_remaining": rem,
+		}
+	},
+	"graph.communities": func(req request, p params, resp map[string]interface{}) {
+		resp["result"] = map[string]interface{}{
+			"communities": []map[string]interface{}{
+				{
+					"id":    1,
+					"label": "pkg/demo · LocateBinary",
+					"size":  1,
+					"files": []string{"pkg/demo/demo.go"},
+					"top_symbols": []map[string]interface{}{
+						{
+							"name":      "LocateBinary",
+							"path":      "pkg/demo/demo.go",
+							"line":      4,
+							"in_degree": 25,
+						},
+					},
+					"summary": "Community pkg/demo · LocateBinary: 1 files in pkg/demo (1).",
+				},
+			},
+		}
+	},
+	"graph.god_nodes": func(req request, p params, resp map[string]interface{}) {
+		resp["result"] = map[string]interface{}{
+			"nodes": []map[string]interface{}{
+				{
+					"symbol":          "LocateBinary",
+					"path":            "pkg/demo/demo.go",
+					"line":            4,
+					"in_degree":       25,
+					"out_degree":      0,
+					"used_from_files": 3,
+					"community": map[string]interface{}{
+						"id":    1,
+						"label": "pkg/demo",
+					},
+					"summary": "Symbol LocateBinary in pkg/demo/demo.go:4 with 25 users.",
+				},
+			},
+		}
+	},
+	"graph.path": func(req request, p params, resp map[string]interface{}) {
+		fromNode := p.From
+		if fromNode == "" {
+			fromNode = "Run"
+		}
+		toNode := p.To
+		if toNode == "" {
+			toNode = "LocateBinary"
+		}
+		resp["result"] = map[string]interface{}{
+			"found":    true,
+			"directed": true,
+			"level":    "symbol",
+			"steps": []map[string]interface{}{
+				{
+					"node":     fromNode,
+					"location": "pkg/demo/from.go:1",
+				},
+				{
+					"node":     toNode,
+					"location": "pkg/demo/to.go:10",
+					"via":      "call",
+				},
+			},
+		}
+	},
+	"graph.explain": func(req request, p params, resp map[string]interface{}) {
+		target := p.Target
+		if target == "" {
+			target = "LocateBinary"
+		}
+		resp["result"] = map[string]interface{}{
+			"matches": []map[string]interface{}{
+				{
+					"kind":   "symbol",
+					"symbol": target,
+					"sites": []map[string]interface{}{
+						{
+							"path":  "pkg/demo/demo.go",
+							"line":  4,
+							"chunk": "pkg/demo/demo.go#1",
+						},
+					},
+					"community": map[string]interface{}{
+						"id":    1,
+						"label": "pkg/demo",
+					},
+					"god_node":   true,
+					"in_degree":  25,
+					"out_degree": 0,
+					"users": []map[string]interface{}{
+						{
+							"symbol": "Run",
+							"path":   "pkg/rag/retriever.go",
+							"line":   45,
+							"kind":   "call",
+						},
+					},
+					"uses":    []map[string]interface{}{},
+					"summary": "Symbol " + target + " in pkg/demo/demo.go:4.",
+				},
+			},
+		}
+	},
 }
 
 func rank(p params) []map[string]interface{} {
