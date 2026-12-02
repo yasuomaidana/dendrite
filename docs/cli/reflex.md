@@ -86,7 +86,7 @@ dendrite reflex run [specs...] [flags]
 | `--vus` | Virtual users for --load (default: 1) |
 
 ```bash
-dendrite test run --e2e --dir ../mapi e2e/login.spec.ts
+dendrite test run --e2e --dir ../web-app e2e/login.spec.ts
 dendrite test run --load --from-har e2e.har --threshold 'http_req_duration=p(95)<500' --vus 5 --duration 30s
 ```
 
