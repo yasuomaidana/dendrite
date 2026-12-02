@@ -132,6 +132,7 @@
   "pkg/testgen": 89.6,
   "pkg/testintel/decompose": 100.0,
   "pkg/testintel/models": 100.0,
+  "pkg/testintel/run": 100.0,
   "pkg/testkit": 100,
   "pkg/testmain": 100,
   "pkg/textutil": 100,

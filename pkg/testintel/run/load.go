@@ -1,0 +1,114 @@
+package run
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+// HARToK6 is the pinned converter (Apache-2.0, maintained; DEN-952 research brief).
+const HARToK6 = "har-to-k6@0.14.17"
+
+// thresholdsExit is k6's exit code when a threshold fails.
+const thresholdsExit = 99
+
+// LoadOptions configure a load run from a HAR recording.
+type LoadOptions struct {
+	// HAR is the recording to replay (an end-to-end run's HAR).
+	HAR string
+	// Dir receives script.js, load.js and summary.json.
+	Dir string
+	// Thresholds are k6 thresholds by metric, e.g. {"http_req_duration": ["p(95)<500"]}.
+	Thresholds map[string][]string
+	// VUs and Duration shape the run (1 VU for 10s when zero).
+	VUs      int
+	Duration string
+	// NPX and K6 are the binaries ("npx" and "k6" from PATH when empty).
+	NPX, K6 string
+}
+
+// LoadResult is what one k6 run reports.
+type LoadResult struct {
+	Script     string          `json:"script"`
+	Summary    string          `json:"summary"`
+	Thresholds map[string]bool `json:"thresholds"`
+	// OK is true when every threshold held.
+	OK bool `json:"ok"`
+}
+
+// RunLoad converts the HAR with har-to-k6, wraps the script with the thresholds and runs k6. A failed
+// threshold is a result; an error means a tool did not run.
+func RunLoad(ctx context.Context, opts LoadOptions) (LoadResult, error) {
+	if err := os.MkdirAll(opts.Dir, 0o755); err != nil {
+		return LoadResult{}, err
+	}
+	script := filepath.Join(opts.Dir, "script.js")
+	if out, err := exec.CommandContext(ctx, orDefault(opts.NPX, "npx"), "-y", HARToK6, opts.HAR, "-o", script).CombinedOutput(); err != nil {
+		return LoadResult{}, fmt.Errorf("har-to-k6: %v: %s", err, tail(string(out)))
+	}
+	wrapper := filepath.Join(opts.Dir, "load.js")
+	if err := os.WriteFile(wrapper, []byte(wrap(opts)), 0o644); err != nil {
+		return LoadResult{}, err
+	}
+	summary := filepath.Join(opts.Dir, "summary.json")
+	cmd := exec.CommandContext(ctx, orDefault(opts.K6, "k6"), "run", "--quiet", "--summary-export", summary, wrapper)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if err != nil && !(errors.As(err, &exit) && exit.ExitCode() == thresholdsExit) {
+		return LoadResult{}, fmt.Errorf("k6 run: %v: %s", err, tail(stderr.String()))
+	}
+	held, err := thresholds(summary)
+	if err != nil {
+		return LoadResult{}, err
+	}
+	r := LoadResult{Script: script, Summary: summary, Thresholds: held, OK: true}
+	for _, ok := range held {
+		r.OK = r.OK && ok
+	}
+	return r, nil
+}
+
+// wrap is the script k6 runs: the converted default function with the run's options and thresholds.
+func wrap(opts LoadOptions) string {
+	vus := opts.VUs
+	if vus <= 0 {
+		vus = 1
+	}
+	options := map[string]interface{}{"vus": vus, "duration": orDefault(opts.Duration, "10s"), "thresholds": opts.Thresholds}
+	var data bytes.Buffer
+	enc := json.NewEncoder(&data)
+	enc.SetEscapeHTML(false) // keep p(95)<500 readable in the script
+	_ = enc.Encode(options)
+	return "import run from './script.js';\nexport const options = " + strings.TrimSpace(data.String()) + ";\nexport default function () { run(); }\n"
+}
+
+// thresholds reads which thresholds held from k6's summary export (a threshold's value is true when it failed).
+func thresholds(summary string) (map[string]bool, error) {
+	data, err := os.ReadFile(summary)
+	if err != nil {
+		return nil, fmt.Errorf("k6 wrote no summary: %w", err)
+	}
+	var s struct {
+		Metrics map[string]struct {
+			Thresholds map[string]bool `json:"thresholds"`
+		} `json:"metrics"`
+	}
+	if err := json.Unmarshal(data, &s); err != nil {
+		return nil, fmt.Errorf("k6 summary: %w", err)
+	}
+	held := map[string]bool{}
+	for metric, m := range s.Metrics {
+		for expr, failed := range m.Thresholds {
+			held[metric+" "+expr] = !failed
+		}
+	}
+	return held, nil
+}
