@@ -21,7 +21,7 @@ func NewReflexCmd() *cobra.Command {
 		"dendrite reflex auto --file pkg/env/detector.go --with-testcontainers\n" +
 		"dendrite reflex ui --base-url http://127.0.0.1:3456\n" +
 		"dendrite test models --offline"
-	cmd.AddCommand(newReflexAutoCmd(), newReflexUICmd(), testintel.NewModelsCmd(), testintel.NewPlanCmd())
+	cmd.AddCommand(newReflexAutoCmd(), newReflexUICmd(), testintel.NewModelsCmd(), testintel.NewPlanCmd(), testintel.NewRunCmd())
 	return cmd
 }
 
