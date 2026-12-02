@@ -138,7 +138,7 @@ self-contained) to highest complexity (multi-component, distributed persistence,
 - [ ] **DEN-951**: config edit transactional editor flow [State: Backlog, Priority: Medium]
 - [ ] **DEN-952**: 4-source token aggregator + tokens live TUI/SSE [State: Backlog, Priority: Medium]
 - [ ] **DEN-953**: Tool registry (tools.toml + SQLite) + installer enforcement [State: Backlog, Priority: Medium]
-- [ ] **DEN-954**: Supervisor pre/stream/post hooks [State: Backlog, Priority: Medium]
+- [ ] **DEN-954**: Supervisor pre/stream/post hooks [State: In Progress, Priority: Medium]
 - [ ] **DEN-1023**: refactor(cli): cobra root, global flags, docs generator on the command tree [State: To Verify, Priority: High]
 - [ ] **DEN-1024**: refactor(cli): native cobra soma, ganglion and work subcommands [State: To Verify, Priority: Medium]
 - [ ] **DEN-1025**: refactor(cli): native cobra chronos (plane) subcommand tree [State: To Verify, Priority: Medium]
