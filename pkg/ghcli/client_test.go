@@ -51,6 +51,28 @@ func ok(out string) reply { return reply{out: out} }
 
 func fail(msg string) reply { return reply{err: errors.New(msg)} }
 
+// mustFail runs call against a client whose first reply is rep and requires an error.
+func mustFail(t *testing.T, rep reply, call func(c *Client) error) {
+	t.Helper()
+	c, _, _ := newScripted("o/r", rep)
+	if err := call(c); err == nil {
+		t.Fatalf("reply %+v must make the call fail", rep)
+	}
+}
+
+// assertCall runs call on a client whose gh answers an empty success and requires the
+// exact gh command line want.
+func assertCall(t *testing.T, want string, call func(c *Client) error) {
+	t.Helper()
+	c, s, _ := newScripted("o/r", ok(""))
+	if err := call(c); err != nil || s.lastCall() != want {
+		t.Fatalf("err=%v call=%q, want %q", err, s.lastCall(), want)
+	}
+}
+
+// badReplies are the two ways gh can break a call: it fails, or it answers garbage.
+var badReplies = []reply{fail("down"), ok("not json")}
+
 func TestNewUsesRealGH(t *testing.T) {
 	c := New("o/r")
 	if c.Repo != "o/r" || c.Exec == nil || c.Wait == nil {
@@ -120,12 +142,7 @@ func TestAPI(t *testing.T) {
 	if err := c.api(ctx, &v, "GET", "p"); err != nil {
 		t.Fatalf("empty body: %v", err)
 	}
-	c, _, _ = newScripted("o/r", fail("down"))
-	if err := c.api(ctx, nil, "GET", "p"); err == nil {
-		t.Fatal("exec error must surface")
-	}
-	c, _, _ = newScripted("o/r", ok("not json"))
-	if err := c.api(ctx, &v, "GET", "p"); err == nil {
-		t.Fatal("bad json must surface")
+	for _, bad := range badReplies {
+		mustFail(t, bad, func(c *Client) error { return c.api(ctx, &v, "GET", "p") })
 	}
 }

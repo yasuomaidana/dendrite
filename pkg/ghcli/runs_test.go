@@ -59,50 +59,68 @@ func TestListRuns(t *testing.T) {
 	if _, err := c.ListRuns(ctx, "w.yml", "", 5); err != nil || strings.Contains(s.lastCall(), "--event") {
 		t.Fatalf("empty event must not filter: %v %s", err, s.lastCall())
 	}
-	c, _, _ = newScripted("o/r", fail("down"))
-	if _, err := c.ListRuns(ctx, "w.yml", "", 5); err == nil {
-		t.Fatal("exec error must surface")
-	}
-	c, _, _ = newScripted("o/r", ok("{"))
-	if _, err := c.ListRuns(ctx, "w.yml", "", 5); err == nil {
-		t.Fatal("bad json must surface")
+	for _, bad := range badReplies {
+		mustFail(t, bad, func(c *Client) error {
+			_, err := c.ListRuns(ctx, "w.yml", "", 5)
+			return err
+		})
 	}
 }
 
-func TestFindRun(t *testing.T) {
-	ctx := context.Background()
-	other := `[{"databaseId":1,"displayTitle":"offload DEN-1 other"}]`
-	mine := "[" + runJSON + "]"
+const (
+	otherRuns = `[{"databaseId":1,"displayTitle":"offload DEN-1 other"}]`
+	myRuns    = "[" + runJSON + "]"
+)
 
-	c, _, waits := newScripted("o/r", ok(mine))
-	if r, err := c.FindRun(ctx, "w.yml", "abc", 3, time.Second); err != nil || r.ID != 42 || len(*waits) != 0 {
-		t.Fatalf("first try: %+v %v waits=%v", r, err, *waits)
+func TestFindRunFound(t *testing.T) {
+	cases := []struct {
+		name      string
+		replies   []reply
+		wantWaits int
+	}{
+		{"first poll", []reply{ok(myRuns)}, 0},
+		{"second poll", []reply{ok(otherRuns), ok(myRuns)}, 1},
 	}
-
-	c, _, waits = newScripted("o/r", ok(other), ok(mine))
-	if r, err := c.FindRun(ctx, "w.yml", "abc", 3, time.Second); err != nil || r.ID != 42 || len(*waits) != 1 {
-		t.Fatalf("second try: %+v %v waits=%v", r, err, *waits)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _, waits := newScripted("o/r", tc.replies...)
+			r, err := c.FindRun(context.Background(), "w.yml", "abc", 3, time.Second)
+			if err != nil || r.ID != 42 || len(*waits) != tc.wantWaits {
+				t.Fatalf("run=%+v err=%v waits=%v", r, err, *waits)
+			}
+		})
 	}
+}
 
-	c, _, waits = newScripted("o/r", ok(other), ok(other))
-	if _, err := c.FindRun(ctx, "w.yml", "abc", 2, time.Second); !errors.Is(err, ErrRunNotFound) || len(*waits) != 1 {
-		t.Fatalf("never found: %v waits=%v", err, *waits)
+func TestFindRunFailures(t *testing.T) {
+	cancelled := func(context.Context, time.Duration) error { return context.Canceled }
+	cases := []struct {
+		name     string
+		replies  []reply
+		attempts int
+		wait     func(context.Context, time.Duration) error
+		want     error
+		wantWait int
+	}{
+		{"never found", []reply{ok(otherRuns), ok(otherRuns)}, 2, nil, ErrRunNotFound, 1},
+		{"zero attempts", nil, 0, nil, ErrRunNotFound, 0},
+		{"wait cancelled", []reply{ok(otherRuns)}, 2, cancelled, context.Canceled, 0},
 	}
-
-	c, _, _ = newScripted("o/r")
-	if _, err := c.FindRun(ctx, "w.yml", "abc", 0, time.Second); !errors.Is(err, ErrRunNotFound) {
-		t.Fatalf("zero attempts = %v", err)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _, waits := newScripted("o/r", tc.replies...)
+			if tc.wait != nil {
+				c.Wait = tc.wait
+			}
+			_, err := c.FindRun(context.Background(), "w.yml", "abc", tc.attempts, time.Second)
+			if !errors.Is(err, tc.want) || len(*waits) != tc.wantWait {
+				t.Fatalf("err=%v waits=%v", err, *waits)
+			}
+		})
 	}
-
-	c, _, _ = newScripted("o/r", fail("down"))
-	if _, err := c.FindRun(ctx, "w.yml", "abc", 2, time.Second); err == nil || errors.Is(err, ErrRunNotFound) {
-		t.Fatalf("list error = %v", err)
-	}
-
-	c, _, _ = newScripted("o/r", ok(other))
-	c.Wait = func(context.Context, time.Duration) error { return context.Canceled }
-	if _, err := c.FindRun(ctx, "w.yml", "abc", 2, time.Second); !errors.Is(err, context.Canceled) {
-		t.Fatalf("wait error = %v", err)
+	c, _, _ := newScripted("o/r", fail("down"))
+	if _, err := c.FindRun(context.Background(), "w.yml", "abc", 2, time.Second); err == nil || errors.Is(err, ErrRunNotFound) {
+		t.Fatalf("a list error must not read as not-found: %v", err)
 	}
 }
 
@@ -116,21 +134,18 @@ func TestRunView(t *testing.T) {
 	if !strings.HasPrefix(s.lastCall(), "gh run view 42 --json") {
 		t.Fatalf("call = %s", s.lastCall())
 	}
-	c, _, _ = newScripted("o/r", fail("down"))
-	if _, err := c.RunView(ctx, 1); err == nil {
-		t.Fatal("exec error must surface")
-	}
-	c, _, _ = newScripted("o/r", ok("x"))
-	if _, err := c.RunView(ctx, 1); err == nil {
-		t.Fatal("bad json must surface")
+	for _, bad := range badReplies {
+		mustFail(t, bad, func(c *Client) error {
+			_, err := c.RunView(ctx, 1)
+			return err
+		})
 	}
 }
 
 func TestRunCancel(t *testing.T) {
-	c, s, _ := newScripted("o/r", ok(""))
-	if err := c.RunCancel(context.Background(), 7); err != nil || s.lastCall() != "gh run cancel 7 -R o/r" {
-		t.Fatalf("cancel: %v %q", err, s.lastCall())
-	}
+	assertCall(t, "gh run cancel 7 -R o/r", func(c *Client) error {
+		return c.RunCancel(context.Background(), 7)
+	})
 }
 
 func TestRunFailedLogTail(t *testing.T) {
@@ -147,8 +162,8 @@ func TestRunFailedLogTail(t *testing.T) {
 			t.Errorf("tail %d = %q (%v), want %q", tc.tail, got, err, tc.want)
 		}
 	}
-	c, _, _ := newScripted("o/r", fail("down"))
-	if _, err := c.RunFailedLog(ctx, 1, 5); err == nil {
-		t.Fatal("exec error must surface")
-	}
+	mustFail(t, fail("down"), func(c *Client) error {
+		_, err := c.RunFailedLog(ctx, 1, 5)
+		return err
+	})
 }

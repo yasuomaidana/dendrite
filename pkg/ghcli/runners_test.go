@@ -22,9 +22,11 @@ func TestRunners(t *testing.T) {
 	if want := "gh api -X GET repos/o/r/actions/runners?per_page=100"; s.lastCall() != want {
 		t.Fatalf("call = %q", s.lastCall())
 	}
-	c, _, _ = newScripted("o/r", fail("down"))
-	if _, err := c.Runners(ctx); err == nil {
-		t.Fatal("exec error must surface")
+	for _, bad := range badReplies {
+		mustFail(t, bad, func(c *Client) error {
+			_, err := c.Runners(ctx)
+			return err
+		})
 	}
 }
 
@@ -35,10 +37,9 @@ func TestRunnerOffline(t *testing.T) {
 }
 
 func TestDeleteRunner(t *testing.T) {
-	c, s, _ := newScripted("o/r", ok(""))
-	if err := c.DeleteRunner(context.Background(), 9); err != nil || s.lastCall() != "gh api -X DELETE repos/o/r/actions/runners/9" {
-		t.Fatalf("delete: %v %q", err, s.lastCall())
-	}
+	assertCall(t, "gh api -X DELETE repos/o/r/actions/runners/9", func(c *Client) error {
+		return c.DeleteRunner(context.Background(), 9)
+	})
 }
 
 func TestTokens(t *testing.T) {
@@ -57,10 +58,10 @@ func TestTokens(t *testing.T) {
 	if _, err := c.RegistrationToken(ctx); !errors.Is(err, ErrEmptyToken) {
 		t.Fatalf("empty token = %v", err)
 	}
-	c, _, _ = newScripted("o/r", fail("down"))
-	if _, err := c.RemoveToken(ctx); err == nil {
-		t.Fatal("exec error must surface")
-	}
+	mustFail(t, fail("down"), func(c *Client) error {
+		_, err := c.RemoveToken(ctx)
+		return err
+	})
 }
 
 func TestForkApproval(t *testing.T) {
@@ -69,10 +70,10 @@ func TestForkApproval(t *testing.T) {
 	if p, err := c.ForkApproval(ctx); err != nil || p != ApprovalNewOnly {
 		t.Fatalf("get: %q %v", p, err)
 	}
-	c, _, _ = newScripted("o/r", fail("down"))
-	if _, err := c.ForkApproval(ctx); err == nil {
-		t.Fatal("exec error must surface")
-	}
+	mustFail(t, fail("down"), func(c *Client) error {
+		_, err := c.ForkApproval(ctx)
+		return err
+	})
 	c, s, _ := newScripted("o/r", ok(""))
 	if err := c.SetForkApproval(ctx, ApprovalAllExternal); err != nil {
 		t.Fatal(err)
@@ -93,8 +94,8 @@ func TestEnsureStrictForkApproval(t *testing.T) {
 	if changed, err := c.EnsureStrictForkApproval(ctx); err != nil || changed || len(s.calls) != 1 {
 		t.Fatalf("strict policy: changed=%v err=%v calls=%d", changed, err, len(s.calls))
 	}
-	c, _, _ = newScripted("o/r", fail("down"))
-	if _, err := c.EnsureStrictForkApproval(ctx); err == nil {
-		t.Fatal("exec error must surface")
-	}
+	mustFail(t, fail("down"), func(c *Client) error {
+		_, err := c.EnsureStrictForkApproval(ctx)
+		return err
+	})
 }
