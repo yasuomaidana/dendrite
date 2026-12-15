@@ -47,9 +47,13 @@ func indent(text string, n int) string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-// writeStep writes a step at the indentation of a job's step list; workDir applies to run steps.
-func writeStep(b *strings.Builder, s Step, workDir string) {
+// writeStep writes a step at the indentation of a job's step list; workDir applies to run steps. A gated step
+// runs only when the scope step found more than documentation in the pull request.
+func writeStep(b *strings.Builder, s Step, workDir string, gated bool) {
 	b.WriteString("      - name: " + scalar(s.Name) + "\n")
+	if gated {
+		b.WriteString("        if: " + scopeIf + "\n")
+	}
 	if s.Uses != "" {
 		b.WriteString("        uses: " + s.Uses + "\n")
 	}
@@ -76,9 +80,9 @@ func marshal(v any) string {
 
 func writeJob(b *strings.Builder, id, name string, steps []Step) {
 	b.WriteString("  " + id + ":\n    name: " + scalar(name) + "\n    runs-on: ubuntu-latest\n    steps:\n")
-	b.WriteString(checkoutStep)
+	b.WriteString(checkoutStep + scopeStep)
 	for _, s := range steps {
-		writeStep(b, s, ".")
+		writeStep(b, s, ".", true)
 	}
 }
 
@@ -130,15 +134,15 @@ func jobTitle(c Component) string {
 func writeComponentJob(b *strings.Builder, c Component, o Options, ext Extension) {
 	s := stacks[c.Kind]
 	b.WriteString("  " + c.ID() + ":\n    name: " + scalar(jobTitle(c)) + "\n    runs-on: ubuntu-latest\n    steps:\n")
-	b.WriteString(checkoutStep)
+	b.WriteString(checkoutStep + scopeStep)
 	for _, st := range append(s.setup(c), s.lint(c, o)...) {
-		writeStep(b, st, c.Dir)
+		writeStep(b, st, c.Dir, true)
 	}
 	if len(ext.PreTest) > 0 {
-		b.WriteString(indent(marshal(ext.PreTest), 6))
+		b.WriteString(indent(marshal(gate(ext.PreTest)), 6))
 	}
 	for _, st := range s.test(c, o) {
-		writeStep(b, st, c.Dir)
+		writeStep(b, st, c.Dir, true)
 	}
 }
 
