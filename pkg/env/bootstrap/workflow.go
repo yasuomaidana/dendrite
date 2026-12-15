@@ -151,7 +151,7 @@ func renderDendriteWorkflowSkill(root string) string {
 	sb.WriteString("dendrite work new DEN-123          # ../dendrite-work/<repo>-DEN-123-<slug> on branch DEN-123-<slug>/main\n")
 	sb.WriteString("dendrite work list                 # status: dirty, unpushed, merged, upstream gone\n")
 	sb.WriteString("dendrite work done DEN-123         # remove one copy (refuses unsaved work without --force)\n")
-	sb.WriteString("dendrite work gc [--dry-run]       # remove merged + clean copies\n")
+	sb.WriteString("dendrite work gc [--dry-run]       # remove merged (also squash-merged) + clean copies and branches\n")
 	sb.WriteString("dendrite work adopt [--dry-run]    # move legacy sibling worktrees into dendrite-work/\n")
 	sb.WriteString("dendrite work dispose [--dry-run]  # ask to delete what merged work left: repair copies and branches, finished features\n")
 	sb.WriteString("```\n\n")

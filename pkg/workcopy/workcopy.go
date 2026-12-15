@@ -12,7 +12,7 @@ package workcopy
 //   Until then: fix bugs here, but do not add features; add them in the Rust repository.
 
 import (
-	"Dendrite/pkg/branchpolicy"
+	"Dendrite/pkg/mergecheck"
 	"bytes"
 	"context"
 	"fmt"
@@ -51,12 +51,14 @@ type GitRunner func(ctx context.Context, dir string, args ...string) (string, er
 
 // Copy describes one working copy under the root.
 type Copy struct {
-	Path         string `json:"path"`
-	Branch       string `json:"branch"`
-	Head         string `json:"head"`
-	Dirty        bool   `json:"dirty"`
-	Ahead        int    `json:"ahead"`
-	MergedInto   string `json:"merged_into,omitempty"`
+	Path       string `json:"path"`
+	Branch     string `json:"branch"`
+	Head       string `json:"head"`
+	Dirty      bool   `json:"dirty"`
+	Ahead      int    `json:"ahead"`
+	MergedInto string `json:"merged_into,omitempty"`
+	// MergedHow is the evidence for MergedInto: "merged", "squash-merged" or "pull request merged".
+	MergedHow    string `json:"merged_how,omitempty"`
 	UpstreamGone bool   `json:"upstream_gone"`
 	Untouched    bool   `json:"untouched"`
 	Story        bool   `json:"story"`
@@ -75,6 +77,13 @@ type GCOptions struct {
 	DryRun bool
 	// InUse reports whether a copy path is referenced by an in-flight agent job.
 	InUse func(path string) bool
+	// Offline never asks GitHub whether a pull request was merged and never fetches; squash merges are still
+	// recognised from the history the repository already has.
+	Offline bool
+	// Fetch runs `git fetch --prune` first, so branches deleted on the remote show as gone.
+	Fetch bool
+	// Warn receives problems that do not stop the run, such as a failed fetch; nil drops them.
+	Warn func(msg string)
 }
 
 // RemoveOptions tunes the removal of a single copy.
@@ -272,11 +281,11 @@ func (m *Manager) worktrees(ctx context.Context) ([]worktreeEntry, error) {
 
 // List returns every working copy under the root with its status.
 func (m *Manager) List(ctx context.Context) ([]Copy, error) {
-	copies, _, err := m.list(ctx)
+	copies, _, err := m.list(ctx, true)
 	return copies, err
 }
 
-func (m *Manager) list(ctx context.Context) ([]Copy, layout, error) {
+func (m *Manager) list(ctx context.Context, offline bool) ([]Copy, layout, error) {
 	l, err := m.layout(ctx)
 	if err != nil {
 		return nil, l, err
@@ -290,14 +299,14 @@ func (m *Manager) list(ctx context.Context) ([]Copy, layout, error) {
 		if !isWithin(l.root, e.path) {
 			continue
 		}
-		c := m.inspect(ctx, e)
+		c := m.inspect(ctx, e, offline)
 		c.Story = isWithin(l.storiesDir(), e.path)
 		copies = append(copies, c)
 	}
 	return copies, l, nil
 }
 
-func (m *Manager) inspect(ctx context.Context, e worktreeEntry) Copy {
+func (m *Manager) inspect(ctx context.Context, e worktreeEntry, offline bool) Copy {
 	c := Copy{Path: e.path, Branch: e.branch, Head: e.head}
 	status, err := m.git(ctx, e.path, "status", "--porcelain", "--untracked-files=all")
 	// Unreadable state is never treated as safe to delete.
@@ -305,7 +314,8 @@ func (m *Manager) inspect(ctx context.Context, e worktreeEntry) Copy {
 	if md, err := readMeta(e.path); err == nil && md.Base == e.head {
 		c.Untouched = true
 	}
-	c.MergedInto = m.mergedInto(ctx, e.head, e.branch)
+	merged := m.mergedInto(ctx, e.head, e.branch, offline)
+	c.MergedInto, c.MergedHow = merged.Into, string(merged.How)
 	if e.branch == "" {
 		return c // detached HEAD: no upstream to inspect
 	}
@@ -328,20 +338,10 @@ func hasUserChanges(status string) bool {
 	return false
 }
 
-// mergedInto names the protected branch (or the recorded target, e.g. a feature branch) that already holds head.
-func (m *Manager) mergedInto(ctx context.Context, head, branch string) string {
-	policy := branchpolicy.ForBranch(m.repoDir, branch)
-	for _, target := range policy.Protected() {
-		for _, ref := range []string{"refs/heads/" + target, "refs/remotes/" + policy.Remote + "/" + target, "refs/remotes/origin/" + target} {
-			if _, err := m.git(ctx, m.repoDir, "rev-parse", "--verify", "--quiet", ref); err != nil {
-				continue
-			}
-			if _, err := m.git(ctx, m.repoDir, "merge-base", "--is-ancestor", head, ref); err == nil {
-				return target
-			}
-		}
-	}
-	return ""
+// mergedInto looks for the work of branch (tip head) in the branch it merges into: by history, as a squash merge, or
+// (unless offline) as a merged pull request.
+func (m *Manager) mergedInto(ctx context.Context, head, branch string, offline bool) mergecheck.Result {
+	return mergecheck.Check(ctx, mergecheck.Git(m.git), m.repoDir, branch, head, mergecheck.Options{Offline: offline})
 }
 
 // Resolve maps a copy name (as given to Create) or path to an existing copy.
@@ -351,7 +351,7 @@ func (m *Manager) Resolve(ctx context.Context, target string) (Copy, error) {
 }
 
 func (m *Manager) resolve(ctx context.Context, target string) (Copy, layout, error) {
-	copies, l, err := m.list(ctx)
+	copies, l, err := m.list(ctx, true)
 	if err != nil {
 		return Copy{}, l, err
 	}
@@ -423,7 +423,10 @@ func (m *Manager) removeCopy(ctx context.Context, l layout, c Copy, deleteBranch
 // and that has no uncommitted or unpushed work. Story variants, the copy the
 // current process runs in, and copies used by in-flight jobs are always kept.
 func (m *Manager) GC(ctx context.Context, opts GCOptions) ([]Report, error) {
-	copies, l, err := m.list(ctx)
+	if opts.Fetch {
+		m.fetchPrune(ctx, opts.Warn)
+	}
+	copies, l, err := m.list(ctx, opts.Offline)
 	if err != nil {
 		return nil, err
 	}
@@ -444,7 +447,7 @@ func (m *Manager) GC(ctx context.Context, opts GCOptions) ([]Report, error) {
 		}
 		reports = append(reports, r)
 	}
-	return reports, nil
+	return append(reports, m.sweepBranches(ctx, copies, opts)...), nil
 }
 
 // cwd returns the canonical working directory, or "" when it cannot be read.
@@ -458,24 +461,43 @@ func (m *Manager) cwd() string {
 
 // gcVerdict decides whether a copy is kept, and why.
 func gcVerdict(c Copy, cwd string, inUse func(string) bool) (bool, string) {
+	if why := heldReason(c, cwd, inUse); why != "" {
+		return true, why
+	}
 	switch {
-	case c.Story:
-		return true, "story variant (managed by dendrite story)"
-	case cwd != "" && isWithin(c.Path, cwd):
-		return true, "current working directory"
-	case inUse != nil && inUse(c.Path):
-		return true, "used by an in-flight agent job"
-	case c.Dirty:
-		return true, "uncommitted changes"
-	case c.Ahead > 0:
-		return true, fmt.Sprintf("%d unpushed commit(s)", c.Ahead)
 	case c.UpstreamGone:
 		return false, "upstream branch deleted"
 	case c.Untouched:
 		return true, "no commits yet"
 	case c.MergedInto != "":
-		return false, "merged into " + c.MergedInto
+		return false, c.MergedReason()
 	default:
 		return true, "not merged"
 	}
+}
+
+// heldReason says why a copy must stay whatever its merge state: it is in use, or holds work nowhere else has.
+func heldReason(c Copy, cwd string, inUse func(string) bool) string {
+	switch {
+	case c.Story:
+		return "story variant (managed by dendrite story)"
+	case cwd != "" && isWithin(c.Path, cwd):
+		return "current working directory"
+	case inUse != nil && inUse(c.Path):
+		return "used by an in-flight agent job"
+	case c.Dirty:
+		return "uncommitted changes"
+	case c.Ahead > 0:
+		return fmt.Sprintf("%d unpushed commit(s)", c.Ahead)
+	}
+	return ""
+}
+
+// MergedReason reads "merged into main" or "squash-merged into main".
+func (c Copy) MergedReason() string {
+	how := c.MergedHow
+	if how == "" {
+		how = string(mergecheck.Ancestor)
+	}
+	return how + " into " + c.MergedInto
 }

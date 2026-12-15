@@ -71,6 +71,11 @@ func (g *GitHub) Merge(head, base, sha string) {
 	g.Set(head, `{"url":"https://github.example/o/r/pull/1","number":1,"state":"MERGED","baseRefName":"`+base+`","mergeCommit":{"oid":"`+sha+`"}}`)
 }
 
+// MergeWithHead is Merge for a pull request whose branch pointed at headOID when it was merged.
+func (g *GitHub) MergeWithHead(head, base, sha, headOID string) {
+	g.Set(head, `{"url":"https://github.example/o/r/pull/1","number":1,"state":"MERGED","baseRefName":"`+base+`","mergeCommit":{"oid":"`+sha+`"},"headRefOid":"`+headOID+`"}`)
+}
+
 // Break makes every later gh call fail, as an unauthenticated gh does.
 func (g *GitHub) Break() {
 	g.t.Helper()

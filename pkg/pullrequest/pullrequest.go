@@ -41,6 +41,8 @@ type PullRequest struct {
 	Base   string `json:"baseRefName"`
 	// MergeCommit is the commit the base branch got when the pull request was merged.
 	MergeCommit string `json:"mergeCommit"`
+	// HeadOID is the commit the pull request's branch pointed at when GitHub last saw it.
+	HeadOID string `json:"headRefOid"`
 }
 
 // Merged reports whether the pull request was merged.
@@ -61,7 +63,7 @@ func gh(ctx context.Context, dir string, args ...string) (string, error) {
 // View reads the pull request of branch head in the repository at dir: the open one, else the latest. It returns
 // ErrNone when the branch has none.
 func View(ctx context.Context, dir, head string) (PullRequest, error) {
-	out, err := gh(ctx, dir, "pr", "view", head, "--json", "url,number,state,baseRefName,mergeCommit")
+	out, err := gh(ctx, dir, "pr", "view", head, "--json", "url,number,state,baseRefName,mergeCommit,headRefOid")
 	if err != nil {
 		if strings.Contains(err.Error(), "no pull requests found") {
 			return PullRequest{}, ErrNone
