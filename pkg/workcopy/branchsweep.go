@@ -45,16 +45,9 @@ func (m *Manager) localBranches(ctx context.Context) []localBranch {
 // whose upstream is gone). It leaves protected branches, branches with commits of their own that no branch holds
 // yet, and branches that other, unfinished branches still merge into. Remote branches are never touched.
 func (m *Manager) sweepBranches(ctx context.Context, copies []Copy, opts GCOptions) []Report {
-	wts, err := m.worktrees(ctx)
-	if err != nil {
+	held, ok := m.heldBranches(ctx, copies)
+	if !ok {
 		return nil
-	}
-	held := map[string]bool{}
-	for _, e := range wts {
-		held[e.branch] = true
-	}
-	for _, c := range copies {
-		held[c.Branch] = true
 	}
 	all := m.localBranches(ctx)
 	finished := map[string]string{}
@@ -68,23 +61,39 @@ func (m *Manager) sweepBranches(ctx context.Context, copies []Copy, opts GCOptio
 	}
 	var reports []Report
 	for _, b := range all {
-		why, ok := finished[b.name]
-		if !ok || m.hasUnfinishedDependant(b.name, all, finished) {
-			continue
+		if why, ok := finished[b.name]; ok && !m.hasUnfinishedDependant(b.name, all, finished) {
+			reports = append(reports, m.deleteBranch(ctx, b.name, why, opts.DryRun))
 		}
-		r := Report{Branch: b.name, Action: "removed", Reason: "branch without a working copy: " + why}
-		switch {
-		case opts.DryRun:
-			r.Action = "would remove"
-		default:
-			if _, err := m.git(ctx, m.repoDir, "branch", "-D", b.name); err != nil {
-				r.Action, r.Reason = "kept", firstLine(err.Error())
-			}
-		}
-		reports = append(reports, r)
 	}
 	sort.Slice(reports, func(i, j int) bool { return reports[i].Branch < reports[j].Branch })
 	return reports
+}
+
+// heldBranches names the branches checked out in a worktree or held by a copy; false when worktrees cannot be listed.
+func (m *Manager) heldBranches(ctx context.Context, copies []Copy) (map[string]bool, bool) {
+	wts, err := m.worktrees(ctx)
+	if err != nil {
+		return nil, false
+	}
+	held := map[string]bool{}
+	for _, e := range wts {
+		held[e.branch] = true
+	}
+	for _, c := range copies {
+		held[c.Branch] = true
+	}
+	return held, true
+}
+
+// deleteBranch removes one finished branch (or says it would), reporting a failure instead of stopping the run.
+func (m *Manager) deleteBranch(ctx context.Context, name, why string, dryRun bool) Report {
+	r := Report{Branch: name, Action: "removed", Reason: "branch without a working copy: " + why}
+	if dryRun {
+		r.Action = "would remove"
+	} else if _, err := m.git(ctx, m.repoDir, "branch", "-D", name); err != nil {
+		r.Action, r.Reason = "kept", firstLine(err.Error())
+	}
+	return r
 }
 
 // finished says why a branch's work is done, or "". A branch that only points at a commit of its target's own

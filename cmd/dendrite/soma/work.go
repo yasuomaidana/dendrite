@@ -17,6 +17,11 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// workSub builds one subcommand of `dendrite work`.
+func workSub(use string, aliases []string, short string, args cobra.PositionalArgs, run func(*cobra.Command, []string) error) *cobra.Command {
+	return &cobra.Command{Use: use, Aliases: aliases, Short: short, Args: args, RunE: run}
+}
+
 // newWorkCmd builds `dendrite work`: model-owned working copies in dendrite-work/.
 func NewWorkCmd() *cobra.Command {
 	cmd := cli.NewGroupCmd("work", "Manage model-owned working copies in dendrite-work/ (create, list, remove, auto-clean merged)", "soma",
@@ -45,55 +50,34 @@ func NewWorkCmd() *cobra.Command {
 	newCmd.Flags().StringVar(&base, "base", "", "Commit-ish to start from (default HEAD, or the parent ticket's feature branch)")
 	newCmd.Flags().StringVar(&target, "target", "", "Branch the work merges into (default: the trunk of the parent ticket, else the integration branch)")
 
-	list := &cobra.Command{
-		Use:     "list",
-		Aliases: []string{"ls"},
-		Short:   "List working copies and their cleanup status",
-		Args:    cli.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return runWorkList(cmd.Context(), cmd.OutOrStdout())
-		},
-	}
+	list := workSub("list", []string{"ls"}, "List working copies and their cleanup status", cli.NoArgs,
+		func(cmd *cobra.Command, _ []string) error { return runWorkList(cmd.Context(), cmd.OutOrStdout()) })
 
 	var force bool
-	done := &cobra.Command{
-		Use:     "done <name|path>",
-		Aliases: []string{"remove", "rm"},
-		Short:   "Remove a copy (refuses uncommitted/unpushed work unless --force)",
-		Args:    cli.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+	done := workSub("done <name|path>", []string{"remove", "rm"}, "Remove a copy (refuses uncommitted/unpushed work unless --force)", cli.ExactArgs(1),
+		func(cmd *cobra.Command, args []string) error {
 			return runWorkDone(cmd.Context(), args[0], force, cmd.OutOrStdout())
-		},
-	}
+		})
 	done.Flags().BoolVar(&force, "force", false, "Remove even with uncommitted or unpushed work, and delete the branch")
 
 	var gcDryRun, gcOffline bool
-	gc := &cobra.Command{
-		Use:     "gc",
-		Aliases: []string{"prune"},
-		Short:   "Remove copies and branches that are merged (also squash-merged, or by pull request) or whose upstream is gone, and clean",
-		Long: "Removes the working copies, and the local branches that have no copy, whose work is merged: by a merge, by a squash\n" +
-			"merge (recognised from the history), or by a merged pull request (asked of GitHub). A branch whose upstream was\n" +
-			"deleted on the remote counts as merged too. It first fetches with --prune so deletions on the remote are seen.\n" +
-			"With --offline it neither fetches nor asks GitHub. Copies with uncommitted or unpushed work, protected branches\n" +
-			"and branches with commits no branch holds yet are kept; remote branches are never deleted.",
-		Args: cli.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+	gc := workSub("gc", []string{"prune"}, "Remove copies and branches that are merged (also squash-merged, or by pull request) or whose upstream is gone, and clean", cli.NoArgs,
+		func(cmd *cobra.Command, _ []string) error {
 			return runWorkGC(cmd.Context(), gcDryRun, gcOffline, cmd.OutOrStdout())
-		},
-	}
+		})
+	gc.Long = "Removes the working copies, and the local branches that have no copy, whose work is merged: by a merge, by a squash\n" +
+		"merge (recognised from the history), or by a merged pull request (asked of GitHub). A branch whose upstream was\n" +
+		"deleted on the remote counts as merged too. It first fetches with --prune so deletions on the remote are seen.\n" +
+		"With --offline it neither fetches nor asks GitHub. Copies with uncommitted or unpushed work, protected branches\n" +
+		"and branches with commits no branch holds yet are kept; remote branches are never deleted."
 	cli.AddDryRunFlag(gc, &gcDryRun)
 	gc.Flags().BoolVar(&gcOffline, "offline", false, "Do not fetch and do not ask GitHub about pull requests")
 
 	var adoptDryRun bool
-	adopt := &cobra.Command{
-		Use:   "adopt",
-		Short: "Move this repo's worktrees that live outside dendrite-work/ into it",
-		Args:  cli.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+	adopt := workSub("adopt", nil, "Move this repo's worktrees that live outside dendrite-work/ into it", cli.NoArgs,
+		func(cmd *cobra.Command, _ []string) error {
 			return runWorkAdopt(cmd.Context(), adoptDryRun, cmd.OutOrStdout())
-		},
-	}
+		})
 	cli.AddDryRunFlag(adopt, &adoptDryRun)
 
 	cmd.AddCommand(newCmd, list, done, gc, adopt, newWorkDisposeCmd())

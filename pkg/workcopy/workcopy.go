@@ -384,11 +384,8 @@ func (m *Manager) Remove(ctx context.Context, target string, opts RemoveOptions)
 	if err != nil {
 		return Report{}, err
 	}
-	if !opts.Force && c.Dirty {
-		return Report{}, fmt.Errorf("workcopy: %s has uncommitted changes (use --force)", c.Path)
-	}
-	if !opts.Force && c.Ahead > 0 {
-		return Report{}, fmt.Errorf("workcopy: %s has %d unpushed commit(s) (use --force)", c.Path, c.Ahead)
+	if err := refuseUnsafe(c, opts.Force); err != nil {
+		return Report{}, err
 	}
 	deleteBranch := opts.Force || c.MergedInto != "" || c.UpstreamGone || c.Untouched
 	reason := "removed on request"
@@ -399,6 +396,19 @@ func (m *Manager) Remove(ctx context.Context, target string, opts RemoveOptions)
 		return Report{}, err
 	}
 	return Report{Path: c.Path, Branch: c.Branch, Action: "removed", Reason: reason}, nil
+}
+
+// refuseUnsafe is the error that stops the removal of a copy with work nowhere else, unless force.
+func refuseUnsafe(c Copy, force bool) error {
+	switch {
+	case force:
+		return nil
+	case c.Dirty:
+		return fmt.Errorf("workcopy: %s has uncommitted changes (use --force)", c.Path)
+	case c.Ahead > 0:
+		return fmt.Errorf("workcopy: %s has %d unpushed commit(s) (use --force)", c.Path, c.Ahead)
+	}
+	return nil
 }
 
 // removeCopy deletes a copy whose safety the caller has already checked. Untracked
