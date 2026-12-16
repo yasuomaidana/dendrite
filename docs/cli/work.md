@@ -24,7 +24,7 @@ Soma & Axon Hillock
 | `adopt` | Move this repo's worktrees that live outside dendrite-work/ into it |
 | `dispose` | Ask to delete what merged work left behind: repair copies and branches, finished features, a retired develop |
 | `done` | Remove a copy (refuses uncommitted/unpushed work unless --force) |
-| `gc` | Remove copies that are merged (or whose upstream is gone) and clean |
+| `gc` | Remove copies and branches that are merged (also squash-merged, or by pull request) or whose upstream is gone, and clean |
 | `list` | List working copies and their cleanup status |
 | `new` | Create an isolated working copy (branch <TICKET>-<slug>/main, or <ROOT>-<slug>/<TICKET>-<slug> for a sub-ticket) |
 
@@ -81,7 +81,7 @@ Aliases: `remove`, `rm`
 
 ### `dendrite work gc`
 
-Remove copies that are merged (or whose upstream is gone) and clean
+Remove copies and branches that are merged (also squash-merged, or by pull request) or whose upstream is gone, and clean
 
 ```bash
 dendrite work gc [flags]
@@ -92,6 +92,7 @@ Aliases: `prune`
 | Flag | Description |
 | :--- | :--- |
 | `--dry-run` | Show what would happen without changing anything |
+| `--offline` | Do not fetch and do not ask GitHub about pull requests |
 
 ### `dendrite work list`
 
