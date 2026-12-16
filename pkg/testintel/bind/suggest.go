@@ -67,12 +67,12 @@ func normalizeLang(lang string) string {
 // camel joins words as an identifier: "open the login page" is openTheLoginPage.
 func camel(words []string) string {
 	var b strings.Builder
-	for i, w := range words {
+	for _, w := range words {
 		w = keepIdent(w)
 		if w == "" {
 			continue
 		}
-		if i == 0 {
+		if b.Len() == 0 {
 			b.WriteString(strings.ToLower(w))
 			continue
 		}

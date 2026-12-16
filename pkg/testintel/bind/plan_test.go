@@ -40,3 +40,13 @@ func TestDefaultCacheLivesUnderTheDendriteHome(t *testing.T) {
 	t.Setenv("DENDRITE_HOME", home)
 	testkit.Equal(t, "dir", DefaultCache().Dir, filepath.Join(home, "cache", "testintel-bind"))
 }
+
+func TestDefaultCacheWithoutAHomeCachesNothing(t *testing.T) {
+	t.Setenv("DENDRITE_HOME", "")
+	t.Setenv("HOME", "")
+	testkit.Equal(t, "cache", DefaultCache() == nil, true)
+}
+
+func TestCamelStartsLowerAfterDroppedWords(t *testing.T) {
+	testkit.Equal(t, "identifier", camel([]string{"-", "Open", "page"}), "openPage")
+}

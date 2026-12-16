@@ -40,8 +40,12 @@ func Plan(ctx context.Context, description string, opts PlanOptions) (PlanResult
 	return PlanResult{Description: description, Steps: steps, Binding: report, ReuseRate: float64(reused) / float64(len(report.Bindings))}, nil
 }
 
-// DefaultCache is the bindings cache under the Dendrite home ($DENDRITE_HOME/cache/testintel-bind).
+// DefaultCache is the bindings cache under the Dendrite home ($DENDRITE_HOME/cache/testintel-bind). Without a
+// home it is nil, which caches nothing, rather than a directory relative to wherever the command runs.
 func DefaultCache() *Cache {
-	home, _ := projectid.HomeDir()
+	home, err := projectid.HomeDir()
+	if err != nil {
+		return nil
+	}
 	return &Cache{Dir: filepath.Join(home, "cache", "testintel-bind")}
 }

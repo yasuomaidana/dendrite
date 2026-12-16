@@ -27,7 +27,7 @@ func testPlanProps() map[string]interface{} {
 	props := map[string]interface{}{}
 	for _, p := range [][3]string{
 		{"description", "string", "What the test should do, in plain words or Gherkin"},
-		{"project_path", "string", "Project whose test helpers are searched (default: '.')"},
+		{"project_path", "string", "Project whose test helpers are searched (default: .)"},
 		{"lang", "string", "Language of new helpers: go, rust or ts (default: ts)"},
 		{"offline", "boolean", "Never use paid gateway models"},
 		{"no_local", "boolean", "Skip local models"},

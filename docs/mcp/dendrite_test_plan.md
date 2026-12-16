@@ -30,7 +30,7 @@ Plan a test before writing it: break a description into typed steps (given/when/
       "type": "boolean"
     },
     "project_path": {
-      "description": "Project whose test helpers are searched (default: '.')",
+      "description": "Project whose test helpers are searched (default: .)",
       "type": "string"
     }
   },
@@ -56,7 +56,7 @@ Plan a test before writing it: break a description into typed steps (given/when/
       "lang": "ts",
       "no_local": false,
       "offline": false,
-      "project_path": "'.'"
+      "project_path": "."
     },
     "name": "dendrite_test_plan"
   }
@@ -66,5 +66,5 @@ Plan a test before writing it: break a description into typed steps (given/when/
 ### CLI
 
 ```bash
-dendrite mcp call dendrite_test_plan '{"description":"sample","lang":"ts","no_local":false,"offline":false,"project_path":"'.'"}'
+dendrite mcp call dendrite_test_plan '{"description":"sample","lang":"ts","no_local":false,"offline":false,"project_path":"."}'
 ```
