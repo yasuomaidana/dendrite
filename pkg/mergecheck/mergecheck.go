@@ -88,7 +88,8 @@ type refTarget struct{ name, ref string }
 
 // squashed reports whether target holds a commit with the same change as everything head added since it left
 // target. The change is rebuilt as one commit (head's tree on the fork point) and compared by patch id, which
-// is how git cherry sees a squash merge. A repository without a git identity cannot build it, and says "no".
+// is how git cherry sees a squash merge. That commit is thrown away, so it carries its own identity: the answer must
+// not depend on the user having configured one.
 func squashed(ctx context.Context, git Git, dir, head, target string) bool {
 	base, err := git(ctx, dir, "merge-base", target, head)
 	if err != nil || base == "" || base == head {
@@ -98,7 +99,8 @@ func squashed(ctx context.Context, git Git, dir, head, target string) bool {
 	if _, err := git(ctx, dir, "diff", "--quiet", base, head); err == nil {
 		return false
 	}
-	one, err := git(ctx, dir, "commit-tree", head+"^{tree}", "-p", base, "-m", "squashed")
+	one, err := git(ctx, dir, "-c", "user.name=dendrite", "-c", "user.email=dendrite@localhost",
+		"commit-tree", head+"^{tree}", "-p", base, "-m", "squashed")
 	if err != nil || one == "" {
 		return false
 	}

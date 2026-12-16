@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -114,7 +115,7 @@ func TestCheck_SquashedThenExtendedIsNotMerged(t *testing.T) {
 	testkit.Equal(t, "merged", Check(context.Background(), runGit, dir, "feat", tip, Options{Offline: true}).Merged(), false)
 }
 
-func TestCheck_NoIdentityCannotProveSquash(t *testing.T) {
+func TestCheck_SquashNeedsNoGitIdentity(t *testing.T) {
 	dir := newRepo(t)
 	tip := branchWith(t, dir, "feat", "a.txt")
 	testkit.Git(t, dir, "merge", "-q", "--squash", "feat")
@@ -122,12 +123,14 @@ func TestCheck_NoIdentityCannotProveSquash(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	t.Setenv("GIT_AUTHOR_NAME", "")
-	t.Setenv("GIT_AUTHOR_EMAIL", "")
-	t.Setenv("GIT_COMMITTER_NAME", "")
-	t.Setenv("GIT_COMMITTER_EMAIL", "")
+	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"} {
+		t.Setenv(k, "") // restored when the test ends
+		if err := os.Unsetenv(k); err != nil {
+			t.Fatal(err)
+		}
+	}
 	testkit.Git(t, dir, "config", "user.useConfigOnly", "true")
-	testkit.Equal(t, "merged", Check(context.Background(), runGit, dir, "feat", tip, Options{Offline: true}).Merged(), false)
+	testkit.Equal(t, "merged", Check(context.Background(), runGit, dir, "feat", tip, Options{Offline: true}).Merged(), true)
 }
 
 func TestSquashed_Edges(t *testing.T) {
@@ -135,6 +138,13 @@ func TestSquashed_Edges(t *testing.T) {
 	tip := branchWith(t, dir, "feat", "a.txt")
 	base := testkit.Git(t, dir, "rev-parse", "main")
 	ctx := context.Background()
+	refuses := func(ctx context.Context, dir string, args ...string) (string, error) {
+		if slices.Contains(args, "commit-tree") {
+			return "", errors.New("read-only object store")
+		}
+		return runGit(ctx, dir, args...)
+	}
+	testkit.Equal(t, "the change cannot be rebuilt", squashed(ctx, refuses, dir, tip, "refs/heads/main"), false)
 	testkit.Equal(t, "unknown target", squashed(ctx, runGit, dir, tip, "refs/heads/missing"), false)
 	testkit.Equal(t, "head is the fork point", squashed(ctx, runGit, dir, base, "refs/heads/main"), false)
 	testkit.Git(t, dir, "checkout", "-q", "-b", "empty")
