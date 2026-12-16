@@ -134,3 +134,24 @@ Both answer with schema-shaped JSON. DEN-955 sends the step schema this way (`ll
 | rstest-bdd | 0.6.0, MSRV 1.88 | yes | no |
 | Constrained decoding | Ollama `format` and LiteLLM `json_schema` both work | yes | no |
 | cukereuse | Apache-2.0 release; 1,020 labelled pairs in `corpus/labeled_pairs.jsonl` | yes | slightly: the paper layers the strategies; the cascade order is ours |
+
+## 9. Gold set (DEN-952b)
+
+`goldset.jsonl`: 160 labelled steps, 80 Go (from Dendrite) and 80 Rust (from dendrite-core-rs and dendrite-rag-rs), 40 of them NONE (25%). Each row is `{step, lang, repo, gold_symbol|null, gold_file|null, source_file}`; `pkg/testintel/eval` reads it and `TestGoldsetSchema` holds it to these numbers.
+
+TypeScript rows come from private projects, so they are not committed: `mine_goldset.py` writes them to `~/.dendrite/testintel/goldset-private.jsonl` (60 rows on the development machine), and the evaluation (DEN-957) adds them when the file is there.
+
+How it was mined (`mine_goldset.py`, run 2026-12-02 with dendrite-core built from core-rs `main` at DCORE-37):
+
+- `extract.tests` lists the specs and helpers of every file. A spec's step is its title (TypeScript) or its name made into words (`TestBindCachesUntilInvalidated` is "bind caches until invalidated"); one-word names are dropped.
+- The gold helper is the first helper of the same repository that the spec's own lines call, or that it takes as an rstest fixture. Assertion helpers (`Contains`, `Equal`, `Check`, `Expect*`, `assert*`, ...) are skipped: a step reuses what sets up or acts, not what checks. A spec that calls no helper is NONE: it inlines its logic.
+- Exported functions in TypeScript test-support modules (`*harness*`, `*test-utils*`) count as helpers. The extractor does not see them yet; DCORE-38 asks core-rs to.
+- Rows are sampled per language with a fixed seed (951), at least a quarter NONE where available (`--per-lang`, 80 for the committed set).
+
+Limits, to read before trusting thresholds calibrated on it:
+
+- These are automatic labels (a silver set), not hand labels. Generic helpers still appear as gold: `project` (26 rows, a Rust fixture), `WriteFile` (15) and `New` (4). Review a sample of 30 rows by hand before DEN-957 fixes the thresholds.
+- The Rust rows lean on rag-rs (62 of 80): core-rs specs rarely call shared helpers.
+- In the local TypeScript rows, one harness function is the gold of almost every bound row, and until DCORE-38 lands `test_rag.bind` cannot find it, so TypeScript recall measures the extractor gap as well as ranking.
+
+`cukereuse-pairs.jsonl` is the cukereuse release's `corpus/labeled_pairs.jsonl` (1,020 rows, commit `6fd17293`), redistributed under Apache-2.0 with its `cukereuse-NOTICE`. It calibrates near-duplicate detection (`label` 1 = same step), not step-to-helper binding.
