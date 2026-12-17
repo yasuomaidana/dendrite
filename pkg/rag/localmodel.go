@@ -24,8 +24,8 @@ type LocalChoice struct {
 	Engine inference.EngineType `json:"engine"`
 }
 
-// gatewayModel is one entry of LiteLLM's /v1/model/info.
-type gatewayModel struct {
+// GatewayModel is one entry of LiteLLM's /v1/model/info.
+type GatewayModel struct {
 	ModelName     string `json:"model_name"`
 	LiteLLMParams struct {
 		Model   string `json:"model"`
@@ -85,70 +85,51 @@ var (
 func preferLocalModel(ctx context.Context, key string) (LocalChoice, bool) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, gatewayURL()+"/v1/model/info", nil)
+	models, err := GatewayModels(ctx, key)
 	if err != nil {
 		return LocalChoice{}, false
+	}
+	return pickLocal(models, reachable)
+}
+
+// GatewayModels lists what the LiteLLM gateway serves (/v1/model/info), with each model's mode and
+// cost; key is the gateway key ("" sends none). The caller bounds the wait through ctx.
+func GatewayModels(ctx context.Context, key string) ([]GatewayModel, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, gatewayURL()+"/v1/model/info", nil)
+	if err != nil {
+		return nil, err
 	}
 	if key != "" {
 		req.Header.Set("Authorization", "Bearer "+key)
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return LocalChoice{}, false
+		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("gateway model info: HTTP %d", resp.StatusCode)
+	}
 	var info struct {
-		Data []gatewayModel `json:"data"`
+		Data []GatewayModel `json:"data"`
 	}
-	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&info) != nil {
-		return LocalChoice{}, false
+	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
+		return nil, fmt.Errorf("gateway model info: %w", err)
 	}
-	return pickLocal(info.Data, reachable)
+	return info.Data, nil
+}
+
+// localCandidate is a free local chat model and the engine address that must answer for it.
+type localCandidate struct {
+	LocalChoice
+	addr string
 }
 
 // pickLocal ranks the zero-cost chat models served by GPU-accelerated engines that up
 // reports reachable.
-func pickLocal(models []gatewayModel, up func(addr string) bool) (LocalChoice, bool) {
-	type candidate struct {
-		LocalChoice
-		addr string
-	}
-	var cands []candidate
-	for _, m := range models {
-		cost := m.ModelInfo.InputCostPerToken
-		if cost == nil || *cost != 0 || (m.ModelInfo.Mode != "" && m.ModelInfo.Mode != "chat") ||
-			strings.Contains(strings.ToLower(m.ModelName+m.LiteLLMParams.Model), "embed") {
-			continue
-		}
-		engine, ok := inference.EngineAt(m.LiteLLMParams.APIBase)
-		if !ok && strings.HasPrefix(m.LiteLLMParams.Model, "ollama") {
-			engine, ok = inference.EngineOllama, true
-		}
-		if !ok {
-			continue
-		}
-		cands = append(cands, candidate{LocalChoice{m.ModelName, engine}, inference.HostAddress(m.LiteLLMParams.APIBase)})
-	}
-	rank := func(c candidate) (int, int) {
-		switch {
-		case c.Model == DefaultLocalModel:
-			return inference.EnginePreference(c.Engine), 0
-		case strings.Contains(c.Model, "coder"):
-			return inference.EnginePreference(c.Engine), 1
-		}
-		return inference.EnginePreference(c.Engine), 2
-	}
-	sort.SliceStable(cands, func(i, j int) bool {
-		ei, ti := rank(cands[i])
-		ej, tj := rank(cands[j])
-		if ei != ej {
-			return ei < ej
-		}
-		if ti != tj {
-			return ti < tj
-		}
-		return cands[i].Model < cands[j].Model
-	})
+func pickLocal(models []GatewayModel, up func(addr string) bool) (LocalChoice, bool) {
+	cands := localCandidates(models)
+	sort.SliceStable(cands, func(i, j int) bool { return lessLocal(cands[i], cands[j]) })
 	checked := map[string]bool{}
 	for _, c := range cands {
 		ok, seen := checked[c.addr]
@@ -161,6 +142,63 @@ func pickLocal(models []gatewayModel, up func(addr string) bool) (LocalChoice, b
 		}
 	}
 	return LocalChoice{}, false
+}
+
+// localCandidates keeps the free chat models that a known local engine serves.
+func localCandidates(models []GatewayModel) []localCandidate {
+	var cands []localCandidate
+	for _, m := range models {
+		if !freeChat(m) {
+			continue
+		}
+		if engine, ok := localEngine(m); ok {
+			cands = append(cands, localCandidate{LocalChoice{m.ModelName, engine}, inference.HostAddress(m.LiteLLMParams.APIBase)})
+		}
+	}
+	return cands
+}
+
+// freeChat reports whether m is a zero-cost chat model (embedding models excluded).
+func freeChat(m GatewayModel) bool {
+	cost := m.ModelInfo.InputCostPerToken
+	if cost == nil || *cost != 0 || (m.ModelInfo.Mode != "" && m.ModelInfo.Mode != "chat") {
+		return false
+	}
+	return !strings.Contains(strings.ToLower(m.ModelName+m.LiteLLMParams.Model), "embed")
+}
+
+// localEngine names the local engine serving m: from its api_base, else Ollama for ollama/ models.
+func localEngine(m GatewayModel) (inference.EngineType, bool) {
+	if engine, ok := inference.EngineAt(m.LiteLLMParams.APIBase); ok {
+		return engine, true
+	}
+	if strings.HasPrefix(m.LiteLLMParams.Model, "ollama") {
+		return inference.EngineOllama, true
+	}
+	return "", false
+}
+
+// lessLocal orders by engine preference, then the sidecar's default alias, coder models and the
+// rest, then by name.
+func lessLocal(a, b localCandidate) bool {
+	if ea, eb := inference.EnginePreference(a.Engine), inference.EnginePreference(b.Engine); ea != eb {
+		return ea < eb
+	}
+	if ta, tb := modelTier(a.Model), modelTier(b.Model); ta != tb {
+		return ta < tb
+	}
+	return a.Model < b.Model
+}
+
+// modelTier ranks the default alias first, then coder models.
+func modelTier(model string) int {
+	switch {
+	case model == DefaultLocalModel:
+		return 0
+	case strings.Contains(model, "coder"):
+		return 1
+	}
+	return 2
 }
 
 // reachable reports whether a TCP connection to addr opens quickly.

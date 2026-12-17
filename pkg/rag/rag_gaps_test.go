@@ -272,8 +272,8 @@ func TestGatewayLookupFailureModes(t *testing.T) {
 func TestPickLocalRanksOllamaCoderAndNamesLast(t *testing.T) {
 	clearEndpoints(t)
 	zero := 0.0
-	model := func(name, backend string) gatewayModel {
-		var m gatewayModel
+	model := func(name, backend string) GatewayModel {
+		var m GatewayModel
 		m.ModelName = name
 		m.LiteLLMParams.Model = backend
 		m.ModelInfo.Mode = "chat"
@@ -283,11 +283,11 @@ func TestPickLocalRanksOllamaCoderAndNamesLast(t *testing.T) {
 	up := func(string) bool { return true }
 	// "ollama/..." models without an api_base are Ollama by name; a coder model beats a plain one,
 	// and equal candidates fall back to alphabetical order.
-	got, ok := pickLocal([]gatewayModel{model("zeta", "ollama/a"), model("alpha-coder", "ollama/b"), model("beta", "ollama/c"), model("alpha", "ollama/d")}, up)
+	got, ok := pickLocal([]GatewayModel{model("zeta", "ollama/a"), model("alpha-coder", "ollama/b"), model("beta", "ollama/c"), model("alpha", "ollama/d")}, up)
 	if !ok || got.Model != "alpha-coder" {
 		t.Fatalf("pick = %+v %v, want the coder model", got, ok)
 	}
-	got, ok = pickLocal([]gatewayModel{model("zeta", "ollama/a"), model("alpha", "ollama/d")}, up)
+	got, ok = pickLocal([]GatewayModel{model("zeta", "ollama/a"), model("alpha", "ollama/d")}, up)
 	if !ok || got.Model != "alpha" {
 		t.Fatalf("pick = %+v %v, want alphabetical order", got, ok)
 	}

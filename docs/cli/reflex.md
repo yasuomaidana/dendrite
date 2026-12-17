@@ -23,6 +23,8 @@ Postsynaptic Effectors & Actuation
 | Subcommand | Description |
 | :--- | :--- |
 | `auto` | Synthesize table-driven tests for a source file with a self-healing loop |
+| `models` | Show which model serves each Test Intelligence capability: local, gateway, then degraded |
+| `plan` | Plan a test: break a description into steps and bind each to an existing helper or a new one |
 | `ui` | Run the web UI browser journeys and a WebSocket telemetry burst test |
 
 ## Flags
@@ -44,6 +46,46 @@ dendrite reflex auto [file] [flags]
 | `--file, -f` | Go source file to cover |
 | `--with-testcontainers` | Generate Testcontainers fixtures for detected dependencies |
 
+### `dendrite reflex models`
+
+Show which model serves each Test Intelligence capability: local, gateway, then degraded
+
+```bash
+dendrite reflex models [flags]
+```
+
+| Flag | Description |
+| :--- | :--- |
+| `--no-local` | Skip local models |
+| `--offline` | Never use gateway models |
+
+```bash
+dendrite test models
+dendrite test models --offline
+dendrite test models --no-local --json
+```
+
+### `dendrite reflex plan`
+
+Plan a test: break a description into steps and bind each to an existing helper or a new one
+
+```bash
+dendrite reflex plan <description> [flags]
+```
+
+| Flag | Description |
+| :--- | :--- |
+| `--lang` | Language of new helpers: go, rust or ts (default ts) |
+| `--no-local` | Skip local models |
+| `--offline` | Never use gateway models |
+| `--root` | Project whose test helpers are searched (default: .) |
+
+```bash
+dendrite test plan "user logs in and sees the dashboard"
+dendrite test plan --lang go --root ../service "create an order and list it"
+dendrite test plan --offline --json "Given a user, when they log in, then they see the dashboard"
+```
+
 ### `dendrite reflex ui`
 
 Run the web UI browser journeys and a WebSocket telemetry burst test
@@ -63,4 +105,5 @@ dendrite reflex ui [flags]
 dendrite reflex auto pkg/env/detector.go
 dendrite reflex auto --file pkg/env/detector.go --with-testcontainers
 dendrite reflex ui --base-url http://127.0.0.1:3456
+dendrite test models --offline
 ```
