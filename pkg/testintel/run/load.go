@@ -90,7 +90,8 @@ func wrap(opts LoadOptions) string {
 	return "import run from './script.js';\nexport const options = " + strings.TrimSpace(data.String()) + ";\nexport default function () { run(); }\n"
 }
 
-// thresholds reads which thresholds held from k6's summary export (a threshold's value is true when it failed).
+// thresholds reads which thresholds held from k6's summary export. k6 writes each threshold either as a
+// boolean that is true when it failed (older releases) or as an object {"ok": true} that is true when it held.
 func thresholds(summary string) (map[string]bool, error) {
 	data, err := os.ReadFile(summary)
 	if err != nil {
@@ -98,7 +99,7 @@ func thresholds(summary string) (map[string]bool, error) {
 	}
 	var s struct {
 		Metrics map[string]struct {
-			Thresholds map[string]bool `json:"thresholds"`
+			Thresholds map[string]json.RawMessage `json:"thresholds"`
 		} `json:"metrics"`
 	}
 	if err := json.Unmarshal(data, &s); err != nil {
@@ -106,9 +107,31 @@ func thresholds(summary string) (map[string]bool, error) {
 	}
 	held := map[string]bool{}
 	for metric, m := range s.Metrics {
-		for expr, failed := range m.Thresholds {
-			held[metric+" "+expr] = !failed
+		for expr, raw := range m.Thresholds {
+			ok, err := thresholdHeld(raw)
+			if err != nil {
+				return nil, fmt.Errorf("k6 summary: threshold %s %s: %w", metric, expr, err)
+			}
+			held[metric+" "+expr] = ok
 		}
 	}
 	return held, nil
+}
+
+// thresholdHeld decodes one threshold value in either of k6's summary shapes.
+func thresholdHeld(raw json.RawMessage) (bool, error) {
+	var failed bool
+	if err := json.Unmarshal(raw, &failed); err == nil {
+		return !failed, nil
+	}
+	var obj struct {
+		OK *bool `json:"ok"`
+	}
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return false, err
+	}
+	if obj.OK == nil {
+		return false, errors.New(`no "ok" field`)
+	}
+	return *obj.OK, nil
 }

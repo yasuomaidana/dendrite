@@ -67,6 +67,8 @@ func TestRunLoadConvertsWrapsAndRuns(t *testing.T) {
 	}{
 		{"thresholds hold", `{"metrics":{"http_req_duration":{"thresholds":{"p(95)<500":false}}}}`, "0", true},
 		{"a threshold fails", `{"metrics":{"http_req_duration":{"thresholds":{"p(95)<500":true}}}}`, "99", false},
+		{"ok object holds", `{"metrics":{"http_req_duration":{"thresholds":{"p(95)<500":{"ok":true}}}}}`, "0", true},
+		{"ok object fails", `{"metrics":{"http_req_duration":{"thresholds":{"p(95)<500":{"ok":false}}}}}`, "99", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -106,6 +108,14 @@ func TestRunLoadFailures(t *testing.T) {
 			npx, k6 := loadTools(t, "{", "0")
 			return LoadOptions{Dir: t.TempDir(), NPX: npx, K6: k6}
 		}, "k6 summary: "},
+		{"threshold of an unknown shape", func(t *testing.T) LoadOptions {
+			npx, k6 := loadTools(t, `{"metrics":{"m":{"thresholds":{"p(95)<500":"x"}}}}`, "0")
+			return LoadOptions{Dir: t.TempDir(), NPX: npx, K6: k6}
+		}, "threshold m p(95)<500"},
+		{"threshold object without ok", func(t *testing.T) LoadOptions {
+			npx, k6 := loadTools(t, `{"metrics":{"m":{"thresholds":{"p(95)<500":{}}}}}`, "0")
+			return LoadOptions{Dir: t.TempDir(), NPX: npx, K6: k6}
+		}, `no "ok" field`},
 		{"output dir is a file", func(t *testing.T) LoadOptions {
 			f := filepath.Join(t.TempDir(), "f")
 			testkit.WriteFile(t, f, "", 0o644)
