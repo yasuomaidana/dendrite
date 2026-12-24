@@ -16,7 +16,6 @@ package main
 import (
 	"bufio"
 	"encoding/json"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -62,22 +61,6 @@ type params struct {
 		Reuse float64 `json:"reuse"`
 	} `json:"thresholds"`
 	Chunks []json.RawMessage `json:"chunks"`
-}
-
-// bindStep binds a step that mentions logging in to the stand-in's one helper, with a confidence of 0.9, and
-// leaves every other step without candidates.
-func bindStep(id, text string, reuse float64) map[string]interface{} {
-	b := map[string]interface{}{"step_id": id, "normalized_hash": fmt.Sprintf("%032x", len(text)), "candidates": []interface{}{},
-		"decision": "CREATE_NEW", "confidence": 0.0, "matched_by": "none"}
-	if strings.Contains(strings.ToLower(text), "log") {
-		b["candidates"] = []map[string]interface{}{{"symbol": "loginAs", "kind": "helper", "signature": "export async function loginAs(page: Page, user: User)",
-			"import_path": "e2e/helpers/auth", "file": "e2e/helpers/auth.ts", "line_start": 4, "namespace": "test_helpers", "score": 0.9}}
-		b["confidence"], b["matched_by"] = 0.9, "reranked"
-		if 0.9 >= reuse {
-			b["decision"] = "REUSE"
-		}
-	}
-	return b
 }
 
 type hit struct {
@@ -181,17 +164,8 @@ var handlers = map[string]func(req request, p params, resp map[string]interface{
 			"active": "bge-small-en-v1.5",
 		}
 	},
-	"test_rag.index": func(req request, p params, resp map[string]interface{}) {
-		resp["result"] = map[string]interface{}{"namespaces": map[string]int{"test_helpers": len(p.Chunks)}, "embedder_used": "none"}
-	},
-	"test_rag.bind": func(req request, p params, resp map[string]interface{}) {
-		var results []interface{}
-		for _, st := range p.Steps {
-			results = append(results, bindStep(st.ID, st.Text, p.Thresholds.Reuse))
-		}
-		resp["result"] = map[string]interface{}{"results": results, "embedder_used": "none", "reranker_used": "none",
-			"degraded": os.Getenv("STANDIN_DEGRADED") != ""}
-	},
+	"test_rag.index": testIndex,
+	"test_rag.bind":  testBind,
 	"purge": func(req request, p params, resp map[string]interface{}) {
 		resp["result"] = map[string]interface{}{"purged": true, "chunks_removed": 14}
 	},
