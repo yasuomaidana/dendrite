@@ -27,7 +27,7 @@ One Penpot file, reduced to what code cares about.
 | `name` | string | dotted name (`color.primary`), or `Path/Name` for a library asset |
 | `type` | string | Penpot's DTCG type as it is exported: `color`, `borderRadius`, `spacing`, `fontFamilies`, ...; a library asset is `color` or `typography` |
 | `value` | string | the value as written, aliases included: `#3366FF`, `{color.white}`, `{radius.md} * 2` |
-| `resolved` | string, optional | `value` with every alias replaced; absent when it equals `value`. Arithmetic is not evaluated (`8 * 2`) |
+| `resolved` | string, optional | `value` with every alias replaced; absent when it equals `value`, or when the aliases bring in more than 4096 bytes. Arithmetic is not evaluated (`8 * 2`) |
 | `set` | string, optional | the token set it is defined in; absent for a library asset |
 | `description` | string, optional | the designer's note |
 

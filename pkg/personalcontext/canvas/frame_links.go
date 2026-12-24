@@ -17,7 +17,7 @@ import (
 )
 
 // designTimeout bounds reading the designs of one ticket, so a slow Penpot does not hold up its context.
-const designTimeout = 10 * time.Second
+var designTimeout = 10 * time.Second
 
 // defaultStorage is where a project keeps its relations.
 func defaultStorage() string {

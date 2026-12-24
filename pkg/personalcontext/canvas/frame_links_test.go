@@ -2,11 +2,14 @@ package canvas
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"Dendrite/pkg/ui/penpot/design"
 )
@@ -142,6 +145,34 @@ func TestTicketDesign(t *testing.T) {
 		t.Fatal(err)
 	}
 	if d := TicketDesign(ctx, "DEN-1"); d == nil || !strings.Contains(d.Note, "PENPOT_ACCESS_TOKEN is empty") || !reflect.DeepEqual(d.Links[0].Link, linksOf(t, "DEN-1")[0]) {
+		t.Errorf("design = %+v", d)
+	}
+}
+
+func TestASlowPenpotDoesNotHoldUpTheContext(t *testing.T) {
+	relationsIn(t)
+	prev := designTimeout
+	designTimeout = 100 * time.Millisecond
+	t.Cleanup(func() { designTimeout = prev })
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("{")) // the answer starts and never ends
+		w.(http.Flusher).Flush()
+		<-release
+	}))
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(release) })
+	t.Setenv("PENPOT_BACKEND_URL", srv.URL)
+	t.Setenv("PENPOT_ACCESS_TOKEN", "secret-token")
+	if err := NewPenpotUIBridge(nil, "").LinkFrame("DEN-1", linkTo(t, "")); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	d := TicketDesign(context.Background(), "DEN-1")
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("the context waited %v", took)
+	}
+	if d == nil || !strings.Contains(d.Note, "deadline exceeded") || len(d.Links) != 1 {
 		t.Errorf("design = %+v", d)
 	}
 }

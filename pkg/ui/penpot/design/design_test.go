@@ -1,9 +1,11 @@
 package design
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -171,5 +173,19 @@ func TestLibraryAssetsAndPlainComponents(t *testing.T) {
 	}
 	if len(f.Frames) != 1 || !reflect.DeepEqual(f.Frames[0].Tokens, []string{"Half"}) || f.Frames[0].Components != nil {
 		t.Errorf("frames = %+v", f.Frames)
+	}
+}
+
+func TestAliasesThatMultiplyStayAsWritten(t *testing.T) {
+	var toks []string
+	for i := range 6 { // each level repeats the next ten times: a million copies of t6
+		toks = append(toks, fmt.Sprintf(`"t%d":{"$value":"%s","$type":"number"}`, i, strings.Repeat(fmt.Sprintf("{t%d}", i+1), 10)))
+	}
+	f := parsed(t, `{"id":"f","data":{"tokensLib":{"s":{`+strings.Join(toks, ",")+`,"t6":{"$value":"1","$type":"number"}}}}}`)
+	if got := f.Definitions("t0")[0]; got.Resolved != "" {
+		t.Errorf("a value that grows without end was resolved to %d bytes", len(got.Resolved))
+	}
+	if got := f.Definitions("t4")[0]; got.Resolved != strings.Repeat("1", 100) {
+		t.Errorf("t4 = %q", got.Resolved)
 	}
 }

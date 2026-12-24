@@ -35,7 +35,8 @@ func (lib tokensLib) read() ([]Token, []string, error) {
 	}
 	resolved := make([]Token, len(tokens))
 	for i, t := range tokens {
-		if r := resolve(tokens, meta.ActiveSets, t.Value, []string{t.Name}); r != t.Value {
+		left := maxResolved
+		if r := resolve(tokens, meta.ActiveSets, t.Value, []string{t.Name}, &left); left >= 0 && r != t.Value {
 			t.Resolved = r
 		}
 		resolved[i] = t
@@ -92,18 +93,26 @@ func valueText(v any) string {
 
 var alias = regexp.MustCompile(`\{([^{}]+)\}`)
 
-// maxAliasDepth bounds a chain of aliases.
-const maxAliasDepth = 8
+const (
+	// maxAliasDepth bounds a chain of aliases.
+	maxAliasDepth = 8
+	// maxResolved bounds the text the aliases of one token bring in, in bytes: aliases of aliases multiply.
+	maxResolved = 4096
+)
 
 // resolve replaces the aliases in value. One that is unknown or part of a loop stays as written; path is the
-// chain of names being resolved.
-func resolve(tokens []Token, active []string, value string, path []string) string {
+// chain of names being resolved. left is what may still be brought in; it ends below zero when that is not enough.
+func resolve(tokens []Token, active []string, value string, path []string, left *int) string {
 	return alias.ReplaceAllStringFunc(value, func(ref string) string {
 		name := strings.TrimSpace(ref[1 : len(ref)-1])
-		found := definitions(tokens, active, name)
-		if len(found) == 0 || slices.Contains(path, name) || len(path) > maxAliasDepth {
+		if *left < 0 || slices.Contains(path, name) || len(path) > maxAliasDepth {
 			return ref
 		}
-		return resolve(tokens, active, found[0].Value, append(slices.Clone(path), name))
+		found := definitions(tokens, active, name)
+		if len(found) == 0 {
+			return ref
+		}
+		*left -= len(found[0].Value) + 1
+		return resolve(tokens, active, found[0].Value, append(slices.Clone(path), name), left)
 	})
 }
