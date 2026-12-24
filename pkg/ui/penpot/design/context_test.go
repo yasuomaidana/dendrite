@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -38,28 +39,41 @@ func text(c *Context) string {
 	return b.String()
 }
 
-func TestLoadGivesTheDesignOfEachLink(t *testing.T) {
+// loadLive loads a board, the whole file, a deleted board and an unknown file from the captured design.
+func loadLive(t *testing.T) *Context {
+	t.Helper()
 	open, calls := penpotAt(t, map[string]string{liveFile: string(liveJSON(t))})
-	links := []Link{
+	c := Load(context.Background(), []Link{
 		{URL: "http://p/1", FileID: liveFile, FrameID: livePrim, AC: "AC-2"},
 		{URL: "http://p/2", FileID: liveFile},
 		{URL: "http://p/3", FileID: liveFile, FrameID: missing},
 		{URL: "http://p/4", FileID: missing},
-	}
-	c := Load(context.Background(), links, open)
+	}, open)
 	if *calls != 2 || c.Note != "" || len(c.Links) != 4 {
 		t.Fatalf("%d calls, context %+v", *calls, c)
 	}
-	board := c.Links[0]
-	if board.Frame == nil || board.Frame.Tokens != nil || board.Frame.Components != nil || board.File != "dendrite-scratch" || board.Revn != 16 {
+	return c
+}
+
+func TestLoadGivesTheDesignOfALinkedBoard(t *testing.T) {
+	board := loadLive(t).Links[0]
+	want := &Frame{ID: livePrim, Name: "Button", PageID: livePage, Page: "Page 1", Width: 120, Height: 40}
+	if !reflect.DeepEqual(board.Frame, want) || board.File != "dendrite-scratch" || board.Revn != 16 {
 		t.Errorf("board = %+v", board)
 	}
 	if len(board.Tokens) != 5 || len(board.Components) != 1 || board.Components[0].Variants != nil {
 		t.Errorf("the board uses %+v and %+v", board.Tokens, board.Components)
 	}
-	if whole := c.Links[1]; whole.Frame != nil || len(whole.Tokens) != 10 || len(whole.Components) != 1 {
+}
+
+func TestLoadGivesTheWholeOfALinkedFile(t *testing.T) {
+	if whole := loadLive(t).Links[1]; whole.Frame != nil || len(whole.Tokens) != 10 || len(whole.Components) != 1 {
 		t.Errorf("file = %+v", whole)
 	}
+}
+
+func TestTheDesignPrintsAsTextAndJSON(t *testing.T) {
+	c := loadLive(t)
 	out := text(c)
 	for _, want := range []string{
 		"\nDesign:\n", "  - [AC-2] board Button (120x40, Page 1) of dendrite-scratch: http://p/1\n",

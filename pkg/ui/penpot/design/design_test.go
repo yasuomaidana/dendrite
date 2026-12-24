@@ -69,19 +69,14 @@ func TestParseReadsTheTokensOfALiveFile(t *testing.T) {
 }
 
 func TestParseGroupsTheVariantsOfALiveComponent(t *testing.T) {
-	f := parsed(t, string(liveJSON(t)))
-	if len(f.Components) != 1 {
-		t.Fatalf("components = %+v", f.Components)
-	}
-	c := f.Components[0]
-	if c.ID != liveButton || c.FrameID != liveButton || c.PageID != livePage || c.Name != "Button" {
-		t.Errorf("component = %+v", c)
-	}
-	if want := []Prop{{Name: "variant", Values: []string{"ghost", "primary"}}}; !reflect.DeepEqual(c.Props, want) {
-		t.Errorf("props = %+v", c.Props)
-	}
-	if len(c.Variants) != 2 || c.Variants[1].FrameID != livePrim || c.Variants[1].Values["variant"] != "primary" || c.Variants[1].ID == liveButton {
-		t.Errorf("variants = %+v", c.Variants)
+	want := []Component{{ID: liveButton, Name: "Button", PageID: livePage, FrameID: liveButton,
+		Props: []Prop{{Name: "variant", Values: []string{"ghost", "primary"}}},
+		Variants: []Variant{
+			{ID: "103d2a3e-6dca-46a6-a52a-cd6210455615", FrameID: "c949c5c8-3678-4f70-b9bc-0c49d03bbda6", Values: map[string]string{"variant": "ghost"}},
+			{ID: "74586453-2757-49ab-9dc8-d5349f4a1d30", FrameID: livePrim, Values: map[string]string{"variant": "primary"}},
+		}}}
+	if got := parsed(t, string(liveJSON(t))).Components; !reflect.DeepEqual(got, want) {
+		t.Errorf("components =\n%+v\nwant\n%+v", got, want)
 	}
 }
 
@@ -120,37 +115,41 @@ func TestParseRefusesWhatIsNotAPenpotFile(t *testing.T) {
 	}
 }
 
-func TestAnAliasIsResolvedInTheSetsThatApply(t *testing.T) {
-	const sets = `{"id":"f","data":{"tokensLib":{
+// twoSets is a file whose sets a and b both define c; metadata follows the sets.
+func twoSets(t *testing.T, metadata string) File {
+	t.Helper()
+	return parsed(t, `{"id":"f","data":{"tokensLib":{
 		"b":{"c":{"$value":"2","$type":"number"},"loop":{"$value":"{loop}","$type":"number"},"size":{"$value":14,"$type":"number"},"none":{"$value":null,"$type":"number"},
 		     "sh":{"$value":{"x":1},"$type":"shadow"},"gone":{"$value":"{nowhere}","$type":"number"},"note":"text"},
-		"a":{"c":{"$value":"1","$type":"number"},"ref":{"$value":"{c}+{c}","$type":"number"}}%s}}}`
-	value := func(f File, set, name string) (string, string) {
-		for _, tok := range f.Tokens {
-			if tok.Set == set && tok.Name == name {
-				return tok.Value, tok.Resolved
-			}
+		"a":{"c":{"$value":"1","$type":"number"},"ref":{"$value":"{c}+{c}","$type":"number"}}`+metadata+`}}}`)
+}
+
+const bothActive = `,"$metadata":{"tokenSetOrder":["a","b","deleted"],"activeSets":["a","b"]}`
+
+func TestTheDefinitionOfTheLastActiveSetCounts(t *testing.T) {
+	one, two := Token{Name: "c", Type: "number", Value: "1", Set: "a"}, Token{Name: "c", Type: "number", Value: "2", Set: "b"}
+	for name, c := range map[string]struct {
+		metadata, ref string
+		want          []Token
+	}{
+		"no active set": {"", "1+1", []Token{one, two}},
+		"both active":   {bothActive, "2+2", []Token{two}},
+	} {
+		f := twoSets(t, c.metadata)
+		if got := f.Definitions("c"); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: definitions = %+v", name, got)
 		}
-		t.Fatalf("no %s in %s: %+v", name, set, f.Tokens)
-		return "", ""
+		if got := f.Definitions("ref"); len(got) != 1 || got[0].Resolved != c.ref {
+			t.Errorf("%s: ref = %+v, want it resolved to %s", name, got, c.ref)
+		}
 	}
-	none := parsed(t, strings.Replace(sets, "%s", "", 1))
-	if _, r := value(none, "a", "ref"); r != "1+1" {
-		t.Errorf("with no active set the first definition counts, got %q", r)
-	}
-	if d := none.Definitions("c"); len(d) != 2 || d[0].Set != "a" {
-		t.Errorf("definitions = %+v", d)
-	}
-	active := parsed(t, strings.Replace(sets, "%s", `,"$metadata":{"tokenSetOrder":["a","b","deleted"],"activeSets":["a","b"]}`, 1))
-	if _, r := value(active, "a", "ref"); r != "2+2" {
-		t.Errorf("the last active set counts, got %q", r)
-	}
-	if d := active.Definitions("c"); len(d) != 1 || d[0].Set != "b" {
-		t.Errorf("definitions = %+v", d)
-	}
-	for name, want := range map[string][2]string{"loop": {"{loop}", ""}, "gone": {"{nowhere}", ""}, "size": {"14", ""}, "none": {"", ""}, "sh": {`{"x":1}`, ""}} {
-		if v, r := value(active, "b", name); v != want[0] || r != want[1] {
-			t.Errorf("%s = %q resolved %q", name, v, r)
+}
+
+func TestValuesOfEveryKindAreText(t *testing.T) {
+	f := twoSets(t, bothActive)
+	for name, want := range map[string]string{"loop": "{loop}", "gone": "{nowhere}", "size": "14", "none": "", "sh": `{"x":1}`} {
+		if got := f.Definitions(name); len(got) != 1 || got[0].Value != want || got[0].Resolved != "" {
+			t.Errorf("%s = %+v, want %q", name, got, want)
 		}
 	}
 }

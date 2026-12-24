@@ -47,12 +47,16 @@ func run(args ...string) (string, error) {
 
 func TestLinkStoresTheBoardAndTellsTheTicket(t *testing.T) {
 	board := boardWithTicket(t)
-	out, err := run("den-377", boardURL, "--ac", "1")
-	if err != nil || !strings.Contains(out, "[✓] Linked the Penpot board to DEN-377 [AC-1]") {
-		t.Fatalf("err = %v\n%s", err, out)
-	}
-	if out, err = run("DEN-377", strings.Split(boardURL, "&")[0]); err != nil || !strings.Contains(out, "Linked the Penpot file to DEN-377\n") {
-		t.Fatalf("err = %v\n%s", err, out)
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"den-377", boardURL, "--ac", "1"}, "[✓] Linked the Penpot board to DEN-377 [AC-1]\n"},
+		{[]string{"DEN-377", strings.Split(boardURL, "&")[0]}, "[✓] Linked the Penpot file to DEN-377\n"},
+	} {
+		if out, err := run(c.args...); err != nil || out != c.want {
+			t.Fatalf("%v: err = %v\n%s", c.args, err, out)
+		}
 	}
 	links, err := canvas.NewPenpotUIBridge(nil, "").FrameLinks("DEN-377")
 	if err != nil || len(links) != 2 || links[0].AC != "AC-1" || links[0].URL != boardURL || links[1].AC != "" {
@@ -63,33 +67,33 @@ func TestLinkStoresTheBoardAndTellsTheTicket(t *testing.T) {
 	}
 }
 
+// refused runs the command and wants an error that says want.
+func refused(t *testing.T, want string, args ...string) {
+	t.Helper()
+	if out, err := run(args...); err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("%v: err = %v, want %q\n%s", args, err, want, out)
+	}
+}
+
 func TestLinkRefusesWhatItCannotAttach(t *testing.T) {
 	board := boardWithTicket(t)
-	for want, args := range map[string][]string{
-		"not a Penpot":  {"DEN-377", "http://localhost/x"},
-		"has no [AC-2]": {"DEN-377", boardURL, "--ac", "2"},
-		"DEN-999":       {"DEN-999", boardURL},
-	} {
-		if out, err := run(args...); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%v: err = %v\n%s", args, err, out)
-		}
-	}
+	refused(t, "not a Penpot", "DEN-377", "http://localhost/x")
+	refused(t, "has no [AC-2]", "DEN-377", boardURL, "--ac", "2")
+	refused(t, "DEN-999", "DEN-999", boardURL)
 	if len(board.Texts("DEN-377")) != 0 {
 		t.Error("a refused link was announced")
 	}
+}
+
+func TestLinkReportsWhatFails(t *testing.T) {
+	board := boardWithTicket(t)
 	board.Fail("comments/", 0)
-	if _, err := run("DEN-377", boardURL); err == nil || !strings.Contains(err.Error(), "the link is stored, but") {
-		t.Errorf("a failed comment: %v", err)
-	}
+	refused(t, "the link is stored, but", "DEN-377", boardURL)
 	store := filepath.Join(os.Getenv("DENDRITE_STATE_DIR"), "canvas_relations.json")
 	if err := os.WriteFile(store, []byte("{broken"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := run("DEN-377", boardURL); err == nil || !strings.Contains(err.Error(), store) {
-		t.Errorf("a damaged store: %v", err)
-	}
+	refused(t, store, "DEN-377", boardURL)
 	setClient(t, nil, errors.New("no key"))
-	if _, err := run("DEN-377", boardURL); err == nil || !strings.Contains(err.Error(), "no key") {
-		t.Errorf("no client: %v", err)
-	}
+	refused(t, "no key", "DEN-377", boardURL)
 }
