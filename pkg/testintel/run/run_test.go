@@ -47,6 +47,19 @@ func TestRunE2EWithoutAReportIsAnError(t *testing.T) {
 	}
 }
 
+// Playwright exits 1 with no failed test in its stats when a spec does not load or nothing matches the filter.
+func TestRunE2EThatRanNoTestIsAnError(t *testing.T) {
+	npx := tool(t, t.TempDir(), "npx", `cat <<'EOF'
+{"stats":{"expected":0,"unexpected":0},"suites":[],"errors":[{"message":"SyntaxError: Unexpected token"},{"message":"Error: No tests found."}]}
+EOF
+exit 1`)
+	r, err := RunE2E(context.Background(), E2EOptions{Dir: t.TempDir(), NPX: npx})
+	if err == nil {
+		t.Fatalf("a run Playwright itself failed was reported as %+v", r)
+	}
+	testkit.Contains(t, err.Error(), "exit status 1", "SyntaxError: Unexpected token; Error: No tests found.")
+}
+
 // loadTools puts an npx whose har-to-k6 writes a script and a k6 that writes summary as its export and exits
 // with code.
 func loadTools(t *testing.T, summary, code string) (string, string) {

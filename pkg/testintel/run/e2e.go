@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"strings"
 )
 
 // E2EOptions configure a Playwright run.
@@ -46,6 +47,10 @@ type playwrightReport struct {
 		Duration   float64 `json:"duration"`
 	} `json:"stats"`
 	Suites []suite `json:"suites"`
+	// Errors are failures outside any test: a spec that does not load, or no test matching the filter.
+	Errors []struct {
+		Message string `json:"message"`
+	} `json:"errors"`
 }
 
 type suite struct {
@@ -60,7 +65,8 @@ type spec struct {
 }
 
 // RunE2E runs `npx playwright test --reporter=json` in opts.Dir. Failing tests are a result, not an error; an
-// error means Playwright did not run or wrote no report.
+// error means Playwright did not run, wrote no report, or failed without a failed test (a spec that does not
+// load, no test found): that run proves nothing, so it is never reported as passed.
 func RunE2E(ctx context.Context, opts E2EOptions) (E2EResult, error) {
 	args := append([]string{"playwright", "test", "--reporter=json"}, opts.Specs...)
 	if opts.Trace {
@@ -76,12 +82,24 @@ func RunE2E(ctx context.Context, opts E2EOptions) (E2EResult, error) {
 		return E2EResult{}, fmt.Errorf("playwright wrote no JSON report (%v): %s", errors.Join(runErr, err), tail(stderr.String()))
 	}
 	s := report.Stats
+	if runErr != nil && s.Unexpected == 0 {
+		return E2EResult{}, fmt.Errorf("playwright failed without a failed test (%v): %s", runErr, report.errorText())
+	}
 	r := E2EResult{Passed: s.Expected, Failed: s.Unexpected, Flaky: s.Flaky, Skipped: s.Skipped, DurationMS: s.Duration}
 	for _, su := range report.Suites {
 		r.Failures = append(r.Failures, failures(su, "")...)
 	}
 	r.OK = r.Failed == 0
 	return r, nil
+}
+
+// errorText joins the messages of the failures outside any test.
+func (r playwrightReport) errorText() string {
+	messages := make([]string, 0, len(r.Errors))
+	for _, e := range r.Errors {
+		messages = append(messages, e.Message)
+	}
+	return tail(strings.Join(messages, "; "))
 }
 
 // failures lists the titles of the failed specs under a suite, as "file › describe › test".

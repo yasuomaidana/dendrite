@@ -3,6 +3,7 @@ package testintel
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -72,18 +73,11 @@ func runE2E(ctx context.Context, out io.Writer, f runFlags, specs []string) erro
 	if err := os.WriteFile(path, append(data, '\n'), 0o644); err != nil {
 		return err
 	}
-	if cli.Globals.JSON {
-		return cli.WriteJSON(out, r)
-	}
-	fmt.Fprintf(out, "[+] %d passed, %d failed, %d flaky, %d skipped in %.1fs; result in %s\n",
-		r.Passed, r.Failed, r.Flaky, r.Skipped, r.DurationMS/1000, path)
-	for _, name := range r.Failures {
-		fmt.Fprintf(out, "    - %s\n", name)
-	}
+	var failure error
 	if !r.OK {
-		return fmt.Errorf("%d end-to-end test(s) failed", r.Failed)
+		failure = fmt.Errorf("%d end-to-end test(s) failed", r.Failed)
 	}
-	return nil
+	return report(out, r, func() { printE2E(out, r, path) }, failure)
 }
 
 func runLoad(ctx context.Context, out io.Writer, f runFlags) error {
@@ -102,15 +96,34 @@ func runLoad(ctx context.Context, out io.Writer, f runFlags) error {
 	if err != nil {
 		return err
 	}
-	if cli.Globals.JSON {
-		return cli.WriteJSON(out, r)
+	var failure error
+	if !r.OK {
+		failure = errors.New("a load threshold did not hold")
 	}
+	return report(out, r, func() { printLoad(out, r) }, failure)
+}
+
+// report writes a result as JSON under --json and as text otherwise, and returns failure in both forms, so the
+// exit code does not depend on the output format.
+func report(out io.Writer, result interface{}, text func(), failure error) error {
+	if cli.Globals.JSON {
+		return errors.Join(cli.WriteJSON(out, result), failure)
+	}
+	text()
+	return failure
+}
+
+func printE2E(out io.Writer, r run.E2EResult, path string) {
+	fmt.Fprintf(out, "[+] %d passed, %d failed, %d flaky, %d skipped in %.1fs; result in %s\n",
+		r.Passed, r.Failed, r.Flaky, r.Skipped, r.DurationMS/1000, path)
+	for _, name := range r.Failures {
+		fmt.Fprintf(out, "    - %s\n", name)
+	}
+}
+
+func printLoad(out io.Writer, r run.LoadResult) {
 	fmt.Fprintf(out, "[+] k6 ran %s; summary in %s\n", r.Script, r.Summary)
 	for name, held := range r.Thresholds {
 		fmt.Fprintf(out, "    %s %s\n", map[bool]string{true: "✓", false: "✗"}[held], name)
 	}
-	if !r.OK {
-		return fmt.Errorf("a load threshold did not hold")
-	}
-	return nil
 }

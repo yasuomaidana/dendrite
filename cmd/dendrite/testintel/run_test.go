@@ -101,6 +101,21 @@ func TestRunJSON(t *testing.T) {
 	testkit.Contains(t, out, `"ok": true`)
 }
 
+func TestRunJSONStillFailsTheCommand(t *testing.T) {
+	t.Cleanup(func() { cli.Globals.JSON = false })
+	tools(t, `{"stats":{"expected":0,"unexpected":1},"suites":[]}`, `{"metrics":{"m":{"thresholds":{"p(95)<500":true}}}}`, "99")
+	for _, args := range [][]string{
+		{"run", "--e2e", "--json", "--dir", t.TempDir()},
+		{"run", "--load", "--json", "--from-har", "x.har", "--dir", t.TempDir()},
+	} {
+		out, code := runOutput(t, args...)
+		testkit.Contains(t, out, `"ok": false`)
+		if code == 0 {
+			t.Errorf("%v must fail under --json too", args)
+		}
+	}
+}
+
 func TestRunErrors(t *testing.T) {
 	clitest.UsageErrors(runOutput)(t, [][]string{
 		{"run"}, {"run", "--e2e", "--load"}, {"run", "--load"},
