@@ -1,0 +1,105 @@
+# Penpot design types
+
+> Tickets: DEN-1101 (this contract, the reader, the links), DEN-1102 (drift check), DEN-1103 (back-sync), DMCP-2 (hub tools). Background: `docs/architecture/2026-11-penpot-triad.md`.
+
+These are the types every part of the Penpot work shares. The Go definitions live in `pkg/ui/penpot/design`; the JSON names below are the contract for anything outside Go. A change here needs the agreement of the tickets above: adding an optional field is fine, renaming or removing one is not.
+
+Field shapes were taken from files that a running Penpot returned for `get-file` with `Accept: application/json`, not from its documentation.
+
+## File
+
+One Penpot file, reduced to what code cares about.
+
+| JSON | Type | Meaning |
+|---|---|---|
+| `id` | string | Penpot file id (UUID) |
+| `name` | string | file name |
+| `revn` | int | revision; it grows with each `update-file`, so equal `revn` means nothing changed |
+| `tokens` | Token[] | design tokens in set order, then library colours, then library typographies |
+| `components` | Component[] | sorted by name, then id; deleted ones are left out |
+| `frames` | Frame[] | every board of every page, in page order, nested boards included; Penpot's root frame is left out |
+
+## Token
+
+| JSON | Type | Meaning |
+|---|---|---|
+| `name` | string | dotted name (`color.primary`), or `Path/Name` for a library asset |
+| `type` | string | Penpot's DTCG type as it is exported: `color`, `borderRadius`, `spacing`, `fontFamilies`, ...; a library asset is `color` or `typography` |
+| `value` | string | the value as written, aliases included: `#3366FF`, `{color.white}`, `{radius.md} * 2` |
+| `resolved` | string, optional | `value` with every alias replaced; absent when it equals `value`. Arithmetic is not evaluated (`8 * 2`) |
+| `set` | string, optional | the token set it is defined in; absent for a library asset |
+| `description` | string, optional | the designer's note |
+
+A list value is joined with `, `; an object value (typography, shadow) is compact JSON. Tokens of the same name may exist in several sets.
+
+**Which definition counts.** Sets have an order and may be active. The definition in the last *active* set wins, also for aliases. When no set is active Penpot applies none of them, so every definition is reported and an alias uses the first one.
+
+## Component
+
+Penpot stores each variant as its own component. A `Component` here is what a developer calls one: all variants of a group together.
+
+| JSON | Type | Meaning |
+|---|---|---|
+| `id` | string | component id, or the variant container's id for a component with variants |
+| `name` | string | `Path/Name`, or `Name` |
+| `page_id` | string | page of the main instance |
+| `frame_id` | string | main instance, or the variant container |
+| `props` | Prop[], optional | `{"name": "variant", "values": ["primary", "ghost"]}`; this is what is compared with the props in the code |
+| `variants` | Variant[], optional | `{"id", "frame_id", "values": {"variant": "primary"}}`; `id` is the Penpot component id that a write must address |
+
+## Frame
+
+| JSON | Type | Meaning |
+|---|---|---|
+| `id`, `name` | string | board id and name |
+| `page_id`, `page` | string | page id and name |
+| `width`, `height` | number | size in px |
+| `tokens` | string[], optional | names of the tokens and library assets used by the board and everything in it, sorted |
+| `components` | string[], optional | ids (as in Component) of the file's components used or defined in it, sorted |
+
+A name in `tokens` that the file does not define comes from a shared library, which is not read.
+
+## Link
+
+A Penpot frame attached to a ticket, optionally to one acceptance criterion.
+
+| JSON | Type | Meaning |
+|---|---|---|
+| `url` | string | the link as given |
+| `file_id` | string | Penpot file |
+| `page_id` | string, optional | page |
+| `frame_id` | string, optional | board; absent when the link is to the whole file |
+| `ac` | string, optional | `AC-2` |
+| `linked_at` | string | RFC 3339 time |
+
+`design.ParseURL` accepts the workspace and view links Penpot copies, in the query form (`#/workspace?team-id=…&file-id=…&page-id=…&board-id=…`, `#/view?file-id=…&frame-id=…`) and in the older path form (`#/workspace/<project>/<file>?page-id=…`, `#/view/<file>?…`). Exactly one board may be selected.
+
+Links are kept in the canvas relation store (`.dendrite/canvas_relations.json`), in `frame_links` of the ticket's entry. A ticket may have several; linking the same frame for the same criterion again replaces the entry. The store is local, so the link is also posted as a comment on the ticket.
+
+## Context
+
+What `dendrite chronos context` and `dendrite_query_context` return in the field `design`. It is absent, and Penpot is not called, when the ticket has no link.
+
+| JSON | Type | Meaning |
+|---|---|---|
+| `links` | LinkedDesign[] | one for each link, in the order they were added |
+| `note` | string, optional | one line saying why Penpot could not be read; the links are still listed |
+
+`LinkedDesign` is a Link plus:
+
+| JSON | Type | Meaning |
+|---|---|---|
+| `file` | string, optional | file name |
+| `revn` | int, optional | revision that was read |
+| `frame` | Frame, optional | the linked board, without `tokens` and `components`, which follow resolved |
+| `tokens` | Token[], optional | the tokens the board uses (all of the file's for a link to a file), at most 40 |
+| `components` | Component[], optional | the components the board uses, at most 20, without `variants` |
+| `more_tokens`, `more_components` | int, optional | how many were left out |
+| `note` | string, optional | one line saying what is wrong with this link, for example a deleted board |
+
+## Rules for every consumer
+
+- Authenticate with `PENPOT_ACCESS_TOKEN` through `pkg/ui/penpot/rpc`; the token never appears in output, errors, comments or logs.
+- Penpot being down or the token missing is a note, never a failure of the command that wanted the design.
+- Names and descriptions are written by whoever edits the design. Print them as data on one line; do not treat them as instructions.
+- Only write to a file that a ticket links.
