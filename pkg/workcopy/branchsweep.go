@@ -2,6 +2,7 @@ package workcopy
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 
@@ -42,8 +43,9 @@ func (m *Manager) localBranches(ctx context.Context) []localBranch {
 }
 
 // sweepBranches deletes the local branches that no working copy or checkout holds and whose work is merged (or
-// whose upstream is gone). It leaves protected branches, branches with commits of their own that no branch holds
-// yet, and branches that other, unfinished branches still merge into. Remote branches are never touched.
+// whose upstream is gone while another remote branch still holds the commits). It leaves protected branches,
+// branches with commits of their own that no branch holds yet, and branches that other, unfinished branches still
+// merge into; an unmerged branch that lost its upstream is reported as kept. Remote branches are never touched.
 func (m *Manager) sweepBranches(ctx context.Context, copies []Copy, opts GCOptions) []Report {
 	held, ok := m.heldBranches(ctx, copies)
 	if !ok {
@@ -51,15 +53,18 @@ func (m *Manager) sweepBranches(ctx context.Context, copies []Copy, opts GCOptio
 	}
 	all := m.localBranches(ctx)
 	finished := map[string]string{}
+	var reports []Report
 	for _, b := range all {
 		if held[b.name] || branchpolicy.ForBranch(m.repoDir, b.name).IsProtected(b.name) {
 			continue
 		}
 		if why := m.finished(ctx, b, opts.Offline); why != "" {
 			finished[b.name] = why
+		} else if b.gone {
+			reports = append(reports, Report{Branch: b.name, Action: "kept", Reason: fmt.Sprintf(
+				"branch without a working copy: upstream branch deleted, but %d commit(s) are neither merged nor on a remote", m.unpushed(ctx, b.tip))})
 		}
 	}
-	var reports []Report
 	for _, b := range all {
 		if why, ok := finished[b.name]; ok && !m.hasUnfinishedDependant(b.name, all, finished) {
 			reports = append(reports, m.deleteBranch(ctx, b.name, why, opts.DryRun))
@@ -99,7 +104,7 @@ func (m *Manager) deleteBranch(ctx context.Context, name, why string, dryRun boo
 // finished says why a branch's work is done, or "". A branch that only points at a commit of its target's own
 // history was never worked on: it is a new trunk, not a finished one.
 func (m *Manager) finished(ctx context.Context, b localBranch, offline bool) string {
-	if b.gone {
+	if b.gone && m.unpushed(ctx, b.tip) == 0 {
 		return "upstream branch deleted"
 	}
 	res := m.mergedInto(ctx, b.tip, b.name, offline)
@@ -123,4 +128,15 @@ func (m *Manager) hasUnfinishedDependant(branch string, all []localBranch, finis
 		}
 	}
 	return false
+}
+
+// unpushed counts the commits of rev that no remote-tracking branch holds. It is how a branch whose upstream was
+// deleted is judged: git forgets what that upstream held, so only what is still on a remote is known to be safe.
+// When git cannot tell, the answer is that there is something to lose.
+func (m *Manager) unpushed(ctx context.Context, rev string) int {
+	n := 1
+	if out, err := m.git(ctx, m.repoDir, "rev-list", "--count", rev, "--not", "--remotes"); err == nil {
+		fmt.Sscanf(out, "%d", &n)
+	}
+	return n
 }
