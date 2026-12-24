@@ -91,6 +91,28 @@ func TestWorkCommand_Lifecycle(t *testing.T) {
 	testkit.Contains(t, workOut(t, "done", "--force", "keep"), "removed "+keepPath)
 }
 
+func TestWorkCommand_GCRecognisesSquashMergesAndSweepsBranches(t *testing.T) {
+	repo, root := clitest.SetupWorkRepo(t)
+	copyPath := filepath.Join(root, "Proj-DEN-8")
+	workOut(t, "new", "DEN-8", "--base", "main")
+	testkit.WriteFile(t, filepath.Join(copyPath, "f.txt"), "x\n", 0o644)
+	clitest.RunGitT(t, copyPath, "add", "f.txt")
+	clitest.RunGitT(t, copyPath, "commit", "-q", "-m", "f")
+	clitest.RunGitT(t, repo, "checkout", "-q", "-b", "loose")
+	testkit.WriteFile(t, filepath.Join(repo, "g.txt"), "g\n", 0o644)
+	clitest.RunGitT(t, repo, "add", "g.txt")
+	clitest.RunGitT(t, repo, "commit", "-q", "-m", "g")
+	clitest.RunGitT(t, repo, "checkout", "-q", "main")
+	for _, b := range []string{"DEN-8/main", "loose"} {
+		clitest.RunGitT(t, repo, "merge", "-q", "--squash", b)
+		clitest.RunGitT(t, repo, "commit", "-q", "-m", "squash "+b)
+	}
+	testkit.Contains(t, workOut(t, "list"), "squash-merged into main")
+	out := workOut(t, "gc", "--offline")
+	testkit.Contains(t, out, "[✓] removed "+copyPath+" (squash-merged into main)", "[✓] removed branch loose (branch without a working copy: squash-merged into main)")
+	testkit.Contains(t, workOut(t, "gc"), "[!] fetch origin failed") // online: no remote here, so the fetch is reported
+}
+
 func TestWorkCommand_Adopt(t *testing.T) {
 	repo, root := clitest.SetupWorkRepo(t)
 	ctx := context.Background()
