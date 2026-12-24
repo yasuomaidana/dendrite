@@ -6,6 +6,7 @@ All notable changes to Dendrite are listed here. The format follows [Keep a Chan
 
 ### Added
 
+- **Penpot designs on tickets (DEN-1101):** `dendrite chronos design link <ticket> <frame-url> [--ac N]` attaches a Penpot board to a ticket, and `chronos context` and `dendrite_query_context` then show the design tokens (aliases resolved) and components the board uses. Penpot down or no token is a one-line note. `pkg/ui/penpot/design` reads a file into tokens, components with their variants, and boards; `docs/specs/penpot/README.md` fixes these types. The RPC client accepts answers up to 64 MB (it cut them at 8 MB) and names a larger one.
 - **Documentation-only pull requests skip the heavy steps:** the generated workflow adds a scope step after the checkout of every job that builds, and gates that job's later steps on it. `scripts/ci-scope.sh` (installed by `dendrite soma prepare`) answers `code=false` only for a pull request whose files are all Markdown or licence files and none was deleted or renamed; a push, a schedule, a manual run or any doubt answers `code=true`. Every job still starts and reports, so a required check is never left waiting, and the `release-refs` and `db-access` guard jobs always run in full. Comment-only source changes are not skipped, because doc comments are doctests.
 
 ## [0.1.0] - 2026-11-26

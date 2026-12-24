@@ -1,0 +1,109 @@
+package design
+
+import (
+	"encoding/json"
+	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// tokensLib is Penpot's token library as get-file exports it: DTCG groups by set name, and $metadata.
+type tokensLib map[string]json.RawMessage
+
+type libMetadata struct {
+	TokenSetOrder []string `json:"tokenSetOrder"`
+	ActiveSets    []string `json:"activeSets"`
+}
+
+// read returns the tokens in set order, aliases resolved, and the active sets.
+func (lib tokensLib) read() ([]Token, []string, error) {
+	var meta libMetadata
+	if raw, ok := lib["$metadata"]; ok {
+		if err := json.Unmarshal(raw, &meta); err != nil {
+			return nil, nil, fmt.Errorf("token metadata: %w", err)
+		}
+	}
+	var tokens []Token
+	for _, set := range lib.setNames(meta.TokenSetOrder) {
+		var group map[string]any
+		if err := json.Unmarshal(lib[set], &group); err != nil {
+			return nil, nil, fmt.Errorf("token set %s: %w", set, err)
+		}
+		tokens = appendTokens(tokens, set, "", group)
+	}
+	resolved := make([]Token, len(tokens))
+	for i, t := range tokens {
+		if r := resolve(tokens, meta.ActiveSets, t.Value, []string{t.Name}); r != t.Value {
+			t.Resolved = r
+		}
+		resolved[i] = t
+	}
+	return resolved, meta.ActiveSets, nil
+}
+
+// setNames are the sets in the library's order; one the order does not mention comes last.
+func (lib tokensLib) setNames(order []string) []string {
+	names := slices.DeleteFunc(slices.Clone(order), func(n string) bool { return lib[n] == nil })
+	for _, n := range slices.Sorted(maps.Keys(lib)) {
+		if !strings.HasPrefix(n, "$") && !slices.Contains(names, n) {
+			names = append(names, n)
+		}
+	}
+	return names
+}
+
+// appendTokens adds the tokens of a DTCG group, sorted by name. A node with a $value is a token.
+func appendTokens(tokens []Token, set, prefix string, group map[string]any) []Token {
+	for _, key := range slices.Sorted(maps.Keys(group)) {
+		node, ok := group[key].(map[string]any)
+		if !ok {
+			continue
+		}
+		value, isToken := node["$value"]
+		if !isToken {
+			tokens = appendTokens(tokens, set, prefix+key+".", node)
+			continue
+		}
+		tokens = append(tokens, Token{Name: prefix + key, Type: valueText(node["$type"]), Value: valueText(value),
+			Set: set, Description: valueText(node["$description"])})
+	}
+	return tokens
+}
+
+// valueText writes a token value on one line: a list joined with commas, an object as JSON.
+func valueText(v any) string {
+	switch v := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return v
+	case []any:
+		parts := make([]string, len(v))
+		for i, item := range v {
+			parts[i] = valueText(item)
+		}
+		return strings.Join(parts, ", ")
+	}
+	data, _ := json.Marshal(v) // v was decoded from JSON
+	return string(data)
+}
+
+var alias = regexp.MustCompile(`\{([^{}]+)\}`)
+
+// maxAliasDepth bounds a chain of aliases.
+const maxAliasDepth = 8
+
+// resolve replaces the aliases in value. One that is unknown or part of a loop stays as written; path is the
+// chain of names being resolved.
+func resolve(tokens []Token, active []string, value string, path []string) string {
+	return alias.ReplaceAllStringFunc(value, func(ref string) string {
+		name := strings.TrimSpace(ref[1 : len(ref)-1])
+		found := definitions(tokens, active, name)
+		if len(found) == 0 || slices.Contains(path, name) || len(path) > maxAliasDepth {
+			return ref
+		}
+		return resolve(tokens, active, found[0].Value, append(slices.Clone(path), name))
+	})
+}

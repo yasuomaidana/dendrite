@@ -3,6 +3,8 @@ package canvas
 import (
 	"context"
 	"time"
+
+	"Dendrite/pkg/ui/penpot/design"
 )
 
 // ActionID identifies a standard Canvas writing or UI creative action.
@@ -93,6 +95,8 @@ type TicketFeatureRelation struct {
 	PenpotFrameURL string    `json:"penpot_frame_url,omitempty"`
 	CurrentState   string    `json:"current_state,omitempty"`
 	LastSyncedAt   time.Time `json:"last_synced_at,omitempty"`
+	// FrameLinks are the Penpot boards attached with `dendrite chronos design link`.
+	FrameLinks []design.Link `json:"frame_links,omitempty"`
 }
 
 // ProjectStateUpdateRequest configures a project state mutation.

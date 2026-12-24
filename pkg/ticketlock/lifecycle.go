@@ -11,10 +11,12 @@ import (
 	"strings"
 	"time"
 
+	"Dendrite/pkg/personalcontext/canvas"
 	"Dendrite/pkg/planesvc"
 	"Dendrite/pkg/projectid"
 	"Dendrite/pkg/tracker"
 	"Dendrite/pkg/tracker/plane"
+	"Dendrite/pkg/ui/penpot/design"
 )
 
 // LiveClaimTTL is how long another session's claim on a ticket is respected without being renewed.
@@ -56,6 +58,8 @@ type Lifecycle struct {
 	Store *Store
 	Plans PlanStore
 	Now   func() time.Time
+	// Design gives the Penpot design linked to a ticket, nil when none is; a nil Design means no designs.
+	Design func(ctx context.Context, ticket string) *design.Context
 	// Dir is the working copy of the session: claims are kept per branch of Dir.
 	Dir string
 	// Branch and Head describe Dir (seams for tests; the defaults ask git).
@@ -69,7 +73,7 @@ func NewLifecycle(board Board, dir string) *Lifecycle {
 	home, _ := projectid.HomeDir()
 	return &Lifecycle{
 		Board: board, Store: NewStore(), Plans: PlanStore{Dir: filepath.Join(home, "engram", "plans")},
-		Now: time.Now, Dir: dir,
+		Now: time.Now, Dir: dir, Design: canvas.TicketDesign,
 		Branch: func(d string) string { b, _ := gitOut(d, "symbolic-ref", "--short", "HEAD"); return b },
 		Head:   func(d string) string { h, _ := gitOut(d, "rev-parse", "--short", "HEAD"); return h },
 	}

@@ -54,9 +54,8 @@ func NewPenpotUIBridge(planeClient *plane.Client, endpoint string) *PenpotUIBrid
 	}
 
 	// Default persistence location
-	defaultStorage := statedir.Resolve(filepath.Join(".dendrite", "canvas_relations.json"))
 	if _, err := os.Stat(statedir.Resolve(".dendrite")); err == nil {
-		bridge.storagePath = defaultStorage
+		bridge.storagePath = defaultStorage()
 		_ = bridge.load()
 	}
 
@@ -97,6 +96,12 @@ func (b *PenpotUIBridge) saveLocked() error {
 	if b.storagePath == "" {
 		return nil
 	}
+	b.keepFrameLinksLocked()
+	return b.writeLocked()
+}
+
+// writeLocked writes the relations as they are in memory.
+func (b *PenpotUIBridge) writeLocked() error {
 	_ = os.MkdirAll(filepath.Dir(b.storagePath), 0755)
 	data, err := json.MarshalIndent(b.relations, "", "  ")
 	if err != nil {
