@@ -114,6 +114,18 @@ Run DEN-952, DEN-953, DCORE-37 and DMCP-41 in parallel first. Before starting im
 
 Stop and ask (then record the answer with `dendrite chronos decision`) before: adding a new service, changing a directive, or adopting a tool that has not beaten the design on DEN-957 metrics.
 
+## Evaluation (DEN-957)
+
+`dendrite test eval` runs both stages over `goldset.jsonl` on every rung and writes `eval-report.md` and `thresholds.json` beside it. Reasons and follow-ups go into `eval-notes.md`, which the report includes as it is.
+
+- **Resuming:** every answer is kept in `cache/testintel-eval/journal.jsonl` in the Dendrite home. A stopped run continues there, and an answer is asked again only when the step, the model or the helpers of the repository change.
+- **Samples:** `--sample`, `--generate-sample` and `--paid-sample` take rows spread over the whole gold set, so a small sample still covers every language and repository.
+- **Rungs:** the degraded rung must answer. Another rung that cannot is listed with the reason, and keeps its default cutoff with `"calibrated": false`.
+- **Models:** one chat model at a time, unloaded afterwards; the sidecar's models leave the memory first. Paid models stop at `--max-usd`.
+- **Cutoffs:** each rung gets the cutoff with the best mean F1 over REUSE and CREATE_NEW, and a tie takes the higher one. F1 is reported on held-out fifths. The cukereuse pairs check a cutoff and never choose it.
+- **F1:** 75% of the gold rows are bound, so answering REUSE every time already scores 0.857 on REUSE alone. Read that number only next to the mean of both decisions.
+- **Private repositories:** pass their own gold set, `--repo name=path` and an `--out` outside this repository.
+
 ## Branch and PR tree
 
 Every Dendrite branch of this epic is a stacked PR (`gh stack`) whose base is the epic trunk `DEN-951-test-intelligence/main`. The trunk reaches `main` only through the pull request that `dendrite chronos finish DEN-951` opens. The branch names are passed explicitly (`dendrite work new <T> --branch … --target …`), because the default slugs come from older commits that reused these ticket numbers (DEN-960).
