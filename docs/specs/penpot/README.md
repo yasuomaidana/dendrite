@@ -15,6 +15,7 @@ One Penpot file, reduced to what code cares about.
 | `id` | string | Penpot file id (UUID) |
 | `name` | string | file name |
 | `revn` | int | revision; it grows with each `update-file`, so equal `revn` means nothing changed |
+| `active_sets` | string[], optional | the token sets that apply now (see Token) |
 | `tokens` | Token[] | design tokens in set order, then library colours, then library typographies |
 | `components` | Component[] | sorted by name, then id; deleted ones are left out |
 | `frames` | Frame[] | every board of every page, in page order, nested boards included; Penpot's root frame is left out |
@@ -32,7 +33,7 @@ One Penpot file, reduced to what code cares about.
 
 A list value is joined with `, `; an object value (typography, shadow) is compact JSON. Tokens of the same name may exist in several sets.
 
-**Which definition counts.** Sets have an order and may be active. The definition in the last *active* set wins, also for aliases. When no set is active Penpot applies none of them, so every definition is reported and an alias uses the first one.
+**Which definition counts.** Sets have an order and may be active. The definition in the last *active* set wins, also for aliases. When no active set defines the name (often because no set is active) Penpot applies none of them, so every definition is reported and an alias uses the first one. In Go: `File.Definitions(name)`.
 
 ## Component
 
@@ -44,7 +45,7 @@ Penpot stores each variant as its own component. A `Component` here is what a de
 | `name` | string | `Path/Name`, or `Name` |
 | `page_id` | string | page of the main instance |
 | `frame_id` | string | main instance, or the variant container |
-| `props` | Prop[], optional | `{"name": "variant", "values": ["primary", "ghost"]}`; this is what is compared with the props in the code |
+| `props` | Prop[], optional | `{"name": "variant", "values": ["ghost", "primary"]}`, values sorted; this is what is compared with the props in the code |
 | `variants` | Variant[], optional | `{"id", "frame_id", "values": {"variant": "primary"}}`; `id` is the Penpot component id that a write must address |
 
 ## Frame
@@ -57,7 +58,7 @@ Penpot stores each variant as its own component. A `Component` here is what a de
 | `tokens` | string[], optional | names of the tokens and library assets used by the board and everything in it, sorted |
 | `components` | string[], optional | ids (as in Component) of the file's components used or defined in it, sorted |
 
-A name in `tokens` that the file does not define comes from a shared library, which is not read.
+A name in `tokens` that the file does not define comes from a shared library, which is not read; in a Context it is a Token with only a `name`.
 
 ## Link
 
