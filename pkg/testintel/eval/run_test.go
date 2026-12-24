@@ -190,6 +190,40 @@ func TestRunStopsPaidModelsAtTheLimit(t *testing.T) {
 	testkit.Equal(t, "spent", f3(spent), "0.003")
 	rr, _ = run(0.0005)
 	testkit.Contains(t, rr.Status, "measured, stopped after 2 of 4 rows")
+	t.Setenv("STANDIN_FAIL", "test_rag.bind")
+	rr, _ = run(1)
+	testkit.Contains(t, rr.Status, "unavailable: test_rag.bind")
+}
+
+// TestRunWithoutAUsableChatModel still measures binding, and says why there are no steps by a model.
+func TestRunWithoutAUsableChatModel(t *testing.T) {
+	cfg := lab(t)
+	cfg.Rungs = []models.Rung{models.RungLocal}
+	r := testkit.Build(t, func() (*Report, error) { return Run(context.Background(), cfg) })
+	testkit.Contains(t, rungOf(t, r, models.RungLocal).Generators[0].Stopped, "no local chat model")
+
+	chat := serveGateway(t, nil).chatWith("local-coder", false, 0)
+	chat.Served.LiteLLMParams.Model, chat.Served.LiteLLMParams.APIBase = "ollama/small", "http://127.0.0.1:1"
+	var progress strings.Builder
+	cfg.Local, cfg.Progress = []Chat{chat}, &progress
+	r = testkit.Build(t, func() (*Report, error) { return Run(context.Background(), cfg) })
+	testkit.Contains(t, rungOf(t, r, models.RungLocal).Generators[0].Stopped, "500")
+	testkit.Contains(t, progress.String(), "unloading small")
+}
+
+// TestWriteReportsProgress has more rows than one progress line covers.
+func TestWriteReportsProgress(t *testing.T) {
+	g := serveGateway(t, map[string][]string{"local-coder": {oneStep}})
+	var progress strings.Builder
+	r := &runner{cfg: Config{Progress: &progress}, journal: journalIn(t)}
+	rows := make([]GoldRow, 20)
+	for i := range rows {
+		rows[i].Step = fmt.Sprintf("log in %d", i)
+	}
+	written, err := r.write(context.Background(), g.chatWith("local-coder", false, 0), rows)
+	testkit.Check(t, err)
+	testkit.Equal(t, "written", len(written), 20)
+	testkit.Contains(t, progress.String(), "20 of 20")
 }
 
 func TestRunErrors(t *testing.T) {
@@ -216,8 +250,7 @@ func TestRunErrors(t *testing.T) {
 // TestRunKeepsWhatAStoppedStageMeasured has the reranker, then the retrievers, then the pipeline fail.
 func TestRunKeepsWhatAStoppedStageMeasured(t *testing.T) {
 	cfg := lab(t)
-	j := testkit.Build(t, func() (*Journal, error) { return OpenJournal(filepath.Join(t.TempDir(), "j")) })
-	defer j.Close()
+	j := journalIn(t)
 	pool := newPool("app", nil)
 	r := &runner{cfg: cfg, journal: j, sidecar: &Sidecar{Journal: j, Scratch: t.TempDir()}, pools: map[string]*Pool{"app": pool}, report: &Report{}}
 	calls := 0

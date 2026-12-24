@@ -34,7 +34,7 @@ func (r *runner) stageOne(ctx context.Context, p plan, rr *RungReport, cutoff fl
 		if len(first) == 0 {
 			first = written
 		}
-		if err := chat.Unload(ctx); err != nil {
+		if err := chat.Unload(); err != nil {
 			r.logf("  %v", err)
 		}
 	}

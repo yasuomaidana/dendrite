@@ -27,7 +27,8 @@ type Generated struct {
 // Decompose asks the model for the steps of text, once. An answer that breaks the schema is a result; a call that
 // brings no answer (a timeout, a refused connection, the spending limit) is an error and is asked again next time.
 func (c Chat) Decompose(ctx context.Context, j *Journal, text string) (Generated, error) {
-	g, err := Once(j, strings.Join([]string{"generate", c.Model, text}, "|"), func() (Generated, error) {
+	key := strings.Join([]string{"generate", c.Model, text}, "|")
+	g, err := Once(j, key, func() (Generated, error) {
 		client, t := c.client()
 		ladder := []models.Candidate{{Model: c.Model, Rung: models.RungLocal}}
 		res, err := decompose.Run(ctx, text, ladder, decompose.Options{Chat: client})
@@ -37,10 +38,12 @@ func (c Chat) Decompose(ctx context.Context, j *Journal, text string) (Generated
 		if len(t.answers) == 0 {
 			return Generated{}, fmt.Errorf("%s: %w", c.Model, err)
 		}
-		c.Meter.Spent -= t.usage.USD // Decompose adds it back below, as it does for a journaled answer
+		c.Meter.Spent -= t.usage.USD // counted below, as a journaled answer is
 		return Generated{Answers: t.answers, Steps: res.Steps, Usage: t.usage}, nil
 	})
-	c.Meter.Spent += g.Usage.USD
+	if err == nil {
+		c.Meter.count(key, g.Usage.USD)
+	}
 	return g, err
 }
 
@@ -72,26 +75,25 @@ func pipeline(ctx context.Context, b binder, pool *Pool, g Generated) (Answer, e
 
 // Unload asks Ollama to drop the model from memory, so the next one does not share it. A model of another engine is
 // left alone.
-func (c Chat) Unload(ctx context.Context) error {
+func (c Chat) Unload() error {
 	m := c.Served
 	engine, name, _ := strings.Cut(m.LiteLLMParams.Model, "/")
 	if !strings.HasPrefix(engine, "ollama") {
 		return nil
 	}
-	host := inference.HostAddress(m.LiteLLMParams.APIBase)
-	if host == "" {
-		host = "localhost:11434"
-	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
 	body, _ := json.Marshal(map[string]any{"model": name, "keep_alive": 0})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+host+"/api/generate", bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	resp, err := http.DefaultClient.Do(req)
+	client := http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Post("http://"+ollamaHost(m.LiteLLMParams.APIBase)+"/api/generate", "application/json", bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("unloading %s: %w", name, err)
 	}
 	return resp.Body.Close()
+}
+
+// ollamaHost is the address of the Ollama server the gateway names, or its default one.
+func ollamaHost(apiBase string) string {
+	if host := inference.HostAddress(apiBase); host != "" {
+		return host
+	}
+	return "localhost:11434"
 }

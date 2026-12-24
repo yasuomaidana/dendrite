@@ -41,14 +41,16 @@ func (t Target) mark() string {
 	return "✗ missed"
 }
 
-// Targets are the bars of DEN-957 on the local rung. F1 is the mean over REUSE and CREATE_NEW, held out.
+// Targets are the bars of DEN-957 on the local rung. The ticket names one REUSE/CREATE_NEW F1, which can be read as the
+// F1 of REUSE or as the mean over both decisions; both are held to the bar, at held-out cutoffs.
 func (r *Report) Targets() []Target {
 	local := r.rung(models.RungLocal)
 	ok := local.Threshold.Calibrated
 	return []Target{
 		{Name: "Hybrid Recall@25", Want: 0.90, Got: local.Bind.R25, Measured: ok},
 		{Name: "P@1 after rerank", Want: 0.75, Got: local.Bind.P1, Measured: ok},
-		{Name: "REUSE/CREATE_NEW F1 (macro, held out)", Want: 0.80, Got: local.Bind.MacroF1, Measured: ok},
+		{Name: "F1, mean of REUSE and CREATE_NEW", Want: 0.80, Got: local.Bind.MacroF1, Measured: ok},
+		{Name: "F1 of REUSE alone", Want: 0.80, Got: local.Bind.ReuseF1, Measured: ok},
 	}
 }
 
@@ -108,8 +110,8 @@ func (r *Report) Markdown(header []string, notes string) string {
 	}
 	fmt.Fprintf(&b, "- Gold rows measured: %d, %d of them bound to a helper\n- Paid models cost %s in total\n\n", r.Rows, r.Bound, usd(r.SpentUSD))
 	b.WriteString("## Targets (local rung)\n\n" + r.targetsTable())
-	b.WriteString("Always answering REUSE scores F1 " + f3(r.Baseline.ReuseF1()) + " on the REUSE class alone and " + f3(r.Baseline.MacroF1()) +
-		" on the mean of both classes. The target is judged on the mean, with cutoffs chosen on the other folds.\n\n")
+	b.WriteString("Always answering REUSE scores F1 " + f3(r.Baseline.ReuseF1()) + " on REUSE alone and " + f3(r.Baseline.MacroF1()) +
+		" on the mean of both. F1 is held out: each fifth of the rows is decided at the cutoff that gives the best mean F1 on the other four.\n\n")
 	b.WriteString("## Binding (Stage 2) per rung\n\nThe gold step is bound as it is written, so Stage 1 has no influence here.\n\n" + r.bindTable(func(rr RungReport) *BindScore { return &rr.Bind }))
 	b.WriteString("## Both stages together\n\nStage 1 breaks the gold step into steps and Stage 2 binds them; the step bound with the most confidence counts.\n\n" +
 		r.bindTable(func(rr RungReport) *BindScore { return rr.Pipeline }))

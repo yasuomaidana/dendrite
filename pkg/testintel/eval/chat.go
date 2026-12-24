@@ -29,6 +29,19 @@ type Meter struct {
 	Limit float64
 	// Spent is the total so far.
 	Spent float64
+
+	counted map[string]bool
+}
+
+// count adds the cost of the answer journaled under key, once however often the answer is used again.
+func (m *Meter) count(key string, usd float64) {
+	if m.counted == nil {
+		m.counted = map[string]bool{}
+	}
+	if !m.counted[key] {
+		m.counted[key] = true
+		m.Spent += usd
+	}
 }
 
 // Chat is a gateway model under measurement.

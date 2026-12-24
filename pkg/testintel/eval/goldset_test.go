@@ -64,3 +64,28 @@ func TestReadGoldsetRejectsUnknownFields(t *testing.T) {
 		t.Errorf("rows %v, err %v; want a line 2 error", rows, err)
 	}
 }
+
+// TestSpread keeps every row and makes a prefix cover both languages, which the file lists one after the other.
+func TestSpread(t *testing.T) {
+	rows := readGoldset(t)
+	spread := Spread(rows)
+	seen, perLang := map[string]bool{}, map[string]int{}
+	for i, r := range spread {
+		seen[r.Repo+r.SourceFile+r.Step] = true
+		if i < 40 {
+			perLang[r.Lang]++
+		}
+	}
+	if len(spread) != len(rows) || len(seen) < len(rows)-1 {
+		t.Errorf("%d rows, %d different, of %d", len(spread), len(seen), len(rows))
+	}
+	if perLang["go"] < 15 || perLang["rust"] < 15 {
+		t.Errorf("the first 40 rows are %v", perLang)
+	}
+	if two := Spread([]int{1, 2}); len(two) != 2 || two[0] == two[1] {
+		t.Errorf("two rows spread to %v", two)
+	}
+	if Spread([]int{}) != nil {
+		t.Error("nothing spreads to nothing")
+	}
+}

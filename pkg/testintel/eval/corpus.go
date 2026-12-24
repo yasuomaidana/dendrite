@@ -56,7 +56,7 @@ func LoadPool(ctx context.Context, core *coreclient.Client, repo, root string, l
 			return err
 		case d.IsDir() && path != root && slices.Contains(skipDirs, d.Name()):
 			return filepath.SkipDir
-		case d.IsDir() || extractorLang(langs, path) == "":
+		case !d.Type().IsRegular() || extractorLang(langs, path) == "":
 			return nil
 		}
 		rel, _ := filepath.Rel(root, path)

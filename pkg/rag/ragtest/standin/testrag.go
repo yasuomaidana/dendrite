@@ -7,16 +7,15 @@ import (
 )
 
 // testModels names the models a run is configured with, the way the sidecar reads them from its environment:
-// "none" unless the backend is candle. STANDIN_NO_MODELS plays a machine whose models cannot be loaded.
+// "none" unless the backend is candle. STANDIN_NO_MODELS plays a machine whose models cannot be loaded, or, when it is
+// "rerank", one that lacks only the reranker.
 func testModels() (embedder, reranker string) {
 	embedder, reranker = "none", "none"
-	if os.Getenv("STANDIN_NO_MODELS") != "" {
-		return embedder, reranker
-	}
-	if os.Getenv("DENDRITE_RAG_EMBED_BACKEND") == "candle" {
+	missing := os.Getenv("STANDIN_NO_MODELS")
+	if os.Getenv("DENDRITE_RAG_EMBED_BACKEND") == "candle" && (missing == "" || missing == "rerank") {
 		embedder = "candle:standin"
 	}
-	if os.Getenv("DENDRITE_RAG_RERANK_BACKEND") == "candle" {
+	if os.Getenv("DENDRITE_RAG_RERANK_BACKEND") == "candle" && missing == "" {
 		reranker = "cross-encoder"
 	}
 	return embedder, reranker
@@ -27,9 +26,13 @@ func testIndex(_ request, p params, resp map[string]interface{}) {
 	resp["result"] = map[string]interface{}{"namespaces": map[string]int{"test_helpers": len(p.Chunks)}, "embedder_used": embedder}
 }
 
+// testBind answers every step but "no answer".
 func testBind(_ request, p params, resp map[string]interface{}) {
 	var results []interface{}
 	for _, st := range p.Steps {
+		if st.Text == "no answer" {
+			continue
+		}
 		results = append(results, bindStep(st.ID, st.Text, p.Thresholds.Reuse))
 	}
 	embedder, reranker := testModels()

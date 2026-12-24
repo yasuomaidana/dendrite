@@ -27,19 +27,22 @@ func (c Chat) Judge(ctx context.Context, j *Journal, pool *Pool, text string, re
 	if recalled.direct() || len(recalled.Hits) == 0 {
 		return recalled, nil
 	}
-	a, err := Once(j, strings.Join([]string{"judge", c.Model, pool.id, text}, "|"), func() (Answer, error) {
+	key := strings.Join([]string{"judge", c.Model, pool.id, text}, "|")
+	a, err := Once(j, key, func() (Answer, error) {
 		client, t := c.client()
 		client.Schema = judgeSchema
 		content, err := client.Complete(ctx, judgeSystem, judgePrompt(text, recalled.Hits))
 		if err != nil {
 			return Answer{}, fmt.Errorf("%s: %w", c.Model, err)
 		}
-		c.Meter.Spent -= t.usage.USD // added back below, as for a journaled answer
+		c.Meter.Spent -= t.usage.USD // counted below, as a journaled answer is
 		judged := Answer{Embedder: recalled.Embedder, Reranker: c.Model, MS: recalled.MS + t.usage.MS, USD: t.usage.USD}
 		judged.Hits, judged.Confidence, judged.MatchedBy = applyOrder(content, recalled.Hits)
 		return judged, nil
 	})
-	c.Meter.Spent += a.USD
+	if err == nil {
+		c.Meter.count(key, a.USD)
+	}
 	return a, err
 }
 
