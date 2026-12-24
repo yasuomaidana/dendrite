@@ -26,6 +26,7 @@ Postsynaptic Effectors & Actuation
 | `eval` | Measure Test Intelligence on the gold set and calibrate the REUSE threshold of every rung |
 | `models` | Show which model serves each Test Intelligence capability: local, gateway, then degraded |
 | `plan` | Plan a test: break a description into steps and bind each to an existing helper or a new one |
+| `run` | Run end-to-end tests with Playwright (--e2e) or a load test from a HAR with k6 (--load) |
 | `ui` | Run the web UI browser journeys and a WebSocket telemetry burst test |
 
 ## Flags
@@ -115,6 +116,31 @@ dendrite reflex plan <description> [flags]
 dendrite test plan "user logs in and sees the dashboard"
 dendrite test plan --lang go --root ../service "create an order and list it"
 dendrite test plan --offline --json "Given a user, when they log in, then they see the dashboard"
+```
+
+### `dendrite reflex run`
+
+Run end-to-end tests with Playwright (--e2e) or a load test from a HAR with k6 (--load)
+
+```bash
+dendrite reflex run [specs...] [flags]
+```
+
+| Flag | Description |
+| :--- | :--- |
+| `--dir` | Project holding playwright.config (--e2e) or where the k6 files go (--load) (default: .) |
+| `--duration` | Duration of --load (default: 10s) |
+| `--e2e` | Run Playwright end-to-end specs |
+| `--from-har` | HAR recording to replay with --load |
+| `--load` | Run a k6 load test converted from --from-har |
+| `--out` | Where --e2e writes its JSON result, relative to --dir (default: test-results/dendrite-e2e.json) |
+| `--threshold` | k6 threshold as metric=expression, repeatable |
+| `--trace` | Record a Playwright trace for every test |
+| `--vus` | Virtual users for --load (default: 1) |
+
+```bash
+dendrite test run --e2e --dir ../web-app e2e/login.spec.ts
+dendrite test run --load --from-har e2e.har --threshold 'http_req_duration=p(95)<500' --vus 5 --duration 30s
 ```
 
 ### `dendrite reflex ui`
