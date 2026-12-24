@@ -98,7 +98,7 @@ func (l *Lifecycle) Finish(ctx context.Context, ref string, c FinishChecks) (Fin
 		return l.blockFinish(ctx, res, "The quality gate failed.\n"+res.Gate.Report, "Make the quality gate pass, then finish again.")
 	}
 
-	qc, err := l.QueryContext(ctx, ticket)
+	qc, err := l.Describe(ctx, ticket)
 	if err != nil {
 		return FinishResult{}, err
 	}

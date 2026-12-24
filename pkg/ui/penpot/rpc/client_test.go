@@ -175,3 +175,17 @@ func TestEmptyAnswerIsFineWhenOutIsRequested(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAnAnswerOverTheLimitIsNamedAsSuch(t *testing.T) {
+	prev := maxBody
+	maxBody = 10
+	t.Cleanup(func() { maxBody = prev })
+	c, _ := newClient(t, map[string]string{"fits": `"12345678"`, "too-big": `"123456789"`}, nil)
+	var s string
+	if err := c.Call(context.Background(), "fits", nil, &s); err != nil || s != "12345678" {
+		t.Errorf("fits: %q, %v", s, err)
+	}
+	if err := c.Call(context.Background(), "too-big", nil, &s); err == nil || !strings.Contains(err.Error(), "larger than") {
+		t.Errorf("too big: %v", err)
+	}
+}

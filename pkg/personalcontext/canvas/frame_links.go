@@ -1,0 +1,132 @@
+package canvas
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"Dendrite/pkg/statedir"
+	"Dendrite/pkg/ui/penpot/design"
+	"Dendrite/pkg/ui/penpot/rpc"
+)
+
+// designTimeout bounds reading the designs of one ticket, so a slow Penpot does not hold up its context.
+var designTimeout = 10 * time.Second
+
+// defaultStorage is where a project keeps its relations.
+func defaultStorage() string {
+	return statedir.Resolve(filepath.Join(".dendrite", "canvas_relations.json"))
+}
+
+// readRelations reads a relation store; one that does not exist is empty.
+func readRelations(path string) (map[string]*TicketFeatureRelation, error) {
+	out := map[string]*TicketFeatureRelation{}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return out, nil
+	}
+	if err == nil {
+		err = json.Unmarshal(data, &out)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the design links in %s: %w", path, err)
+	}
+	return out, nil
+}
+
+// keepFrameLinksLocked takes over the frame links on disk before a save: another process may have added them
+// after this bridge loaded.
+func (b *PenpotUIBridge) keepFrameLinksLocked() {
+	disk, _ := readRelations(b.storagePath) // a damaged store has nothing to keep
+	for ticket, rel := range disk {
+		if len(rel.FrameLinks) == 0 {
+			continue
+		}
+		if mine, ok := b.relations[ticket]; ok {
+			mine.FrameLinks = rel.FrameLinks
+		} else {
+			b.relations[ticket] = rel
+		}
+	}
+}
+
+// LinkFrame attaches a Penpot board or file to a ticket. The same target for the same criterion replaces the
+// earlier link. Unlike the other writers it fails when the store cannot be read or written.
+func (b *PenpotUIBridge) LinkFrame(ticketID string, link design.Link) error {
+	ticketID = strings.TrimSpace(ticketID)
+	if ticketID == "" {
+		return ErrMissingTicketID
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.storagePath == "" {
+		b.storagePath = defaultStorage()
+	}
+	relations, err := readRelations(b.storagePath)
+	if err != nil {
+		return err
+	}
+	b.relations = relations
+	link.LinkedAt = time.Now().UTC()
+	rel, ok := b.relations[ticketID]
+	if !ok {
+		rel = &TicketFeatureRelation{TicketID: ticketID, FeatureName: ticketID, PenpotFrameID: link.FrameID, PenpotFrameURL: link.URL, LastSyncedAt: link.LinkedAt}
+		b.relations[ticketID] = rel
+	}
+	rel.addFrameLink(link)
+	return b.writeLocked()
+}
+
+func (r *TicketFeatureRelation) addFrameLink(link design.Link) {
+	for i, have := range r.FrameLinks {
+		if have.SameTarget(link) {
+			r.FrameLinks[i] = link
+			return
+		}
+	}
+	r.FrameLinks = append(r.FrameLinks, link)
+}
+
+// FrameLinks are the Penpot boards and files attached to a ticket, read from the store as it is now. The
+// frame URL of a relation counts too when it is a real Penpot link and not one the bridge made up.
+func (b *PenpotUIBridge) FrameLinks(ticketID string) ([]design.Link, error) {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	relations, err := readRelations(b.storagePath)
+	if err != nil {
+		return nil, err
+	}
+	rel, ok := relations[strings.TrimSpace(ticketID)]
+	if !ok {
+		return nil, nil
+	}
+	own, err := design.ParseURL(rel.PenpotFrameURL)
+	if err != nil {
+		return rel.FrameLinks, nil
+	}
+	for _, l := range rel.FrameLinks {
+		if l.FileID == own.FileID && l.FrameID == own.FrameID {
+			return rel.FrameLinks, nil
+		}
+	}
+	own.LinkedAt = rel.LastSyncedAt
+	return append(rel.FrameLinks, own), nil
+}
+
+// TicketDesign is the design linked to a ticket: nil, without a call to Penpot, when nothing is linked. What
+// cannot be read is said in a note.
+func TicketDesign(ctx context.Context, ticketID string) *design.Context {
+	links, err := NewPenpotUIBridge(nil, "").FrameLinks(ticketID)
+	if err != nil {
+		return design.Unavailable(err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, designTimeout)
+	defer cancel()
+	return design.Load(ctx, links, func() (design.Caller, error) { return rpc.NewFromEnv() })
+}

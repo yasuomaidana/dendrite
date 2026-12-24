@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"Dendrite/pkg/ui/penpot/design"
 )
 
 const samplePlan = "# Plan\n- [x] read the code\n- [ ] write <b>the</b> lock & test it\n- [ ] merge\n\n```go\nfmt.Println(\"a < b\")\n```"
@@ -370,5 +372,24 @@ func TestClaimsOfListsEveryClaimOnATicket(t *testing.T) {
 	}
 	if got := (&Store{Dir: t.TempDir()}).ClaimsOf("DEN-1"); len(got) != 0 {
 		t.Errorf("claims = %+v", got)
+	}
+}
+
+func TestOnlyQueryContextReadsTheDesign(t *testing.T) {
+	s := newSession(t, map[string]string{"DEN-377": "In Progress"})
+	var asked []string
+	s.Design = func(_ context.Context, ticket string) *design.Context {
+		asked = append(asked, ticket)
+		return &design.Context{Note: "read"}
+	}
+	ctx := context.Background()
+	if got, err := s.Describe(ctx, "DEN-377"); err != nil || got.Design != nil || asked != nil {
+		t.Errorf("describe = %+v, %v, asked %v", got, err, asked)
+	}
+	if got, err := s.QueryContext(ctx, "den-377"); err != nil || got.Design == nil || !reflect.DeepEqual(asked, []string{"DEN-377"}) {
+		t.Errorf("context = %+v, %v, asked %v", got, err, asked)
+	}
+	if _, err := s.QueryContext(ctx, "DEN-999"); err == nil || len(asked) != 1 {
+		t.Errorf("an unknown ticket has no design: %v, asked %v", err, asked)
 	}
 }

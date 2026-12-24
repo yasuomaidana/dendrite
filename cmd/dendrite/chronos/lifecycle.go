@@ -201,7 +201,7 @@ func newChronosHandoffCmd() *cobra.Command {
 func newChronosContextCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "context <ticket>",
-		Short: "Everything needed to start on a ticket: description, acceptance criteria, plan and the files it names",
+		Short: "Everything needed to start on a ticket: description, acceptance criteria, plan, the files it names and the Penpot design it links",
 		Args:  cli.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return planecli.PlaneRun(func(c *plane.Client) error {
@@ -223,6 +223,7 @@ func newChronosContextCmd() *cobra.Command {
 				if len(got.Files) > 0 {
 					fmt.Fprintf(out, "\nFiles named: %s\n", strings.Join(got.Files, ", "))
 				}
+				got.Design.WriteText(out)
 				return nil
 			})
 		},

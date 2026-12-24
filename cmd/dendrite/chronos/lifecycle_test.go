@@ -6,11 +6,14 @@ import (
 	"Dendrite/cmd/dendrite/soma"
 	"Dendrite/pkg/planesvc/planetest"
 	"Dendrite/pkg/testkit"
+	"Dendrite/pkg/ticketlock"
 	"Dendrite/pkg/tracker/plane"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -269,5 +272,52 @@ func TestWorkNewClaimsTheTicketForTheNewCopy(t *testing.T) {
 	soma.ClaimInCopy(context.Background(), "DEN-377", c.repo, &buf)
 	if !strings.Contains(buf.String(), "[!] DEN-377 is not claimed: no Plane configured") {
 		t.Errorf("no Plane:\n%s", buf.String())
+	}
+}
+
+// penpotWithLiveFile serves the file captured from a running Penpot and returns the link to its Button board.
+func penpotWithLiveFile(t *testing.T) (link string, srv *httptest.Server) {
+	t.Helper()
+	data, err := os.ReadFile("../../../pkg/ui/penpot/design/testdata/live-scratch.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(data) }))
+	t.Cleanup(srv.Close)
+	t.Setenv("PENPOT_BACKEND_URL", srv.URL)
+	t.Setenv("PENPOT_ACCESS_TOKEN", "secret-token")
+	return "http://localhost:9000/#/workspace?file-id=f7dcf6aa-eeea-81a8-8009-25867ec1bf36&board-id=72969042-a33f-4fa6-8812-9d1168198c49", srv
+}
+
+func TestChronosContextShowsTheLinkedDesign(t *testing.T) {
+	c := newLifecycleCLI(t, map[string]string{"DEN-377": "In Progress"})
+	c.board.SetDescription("DEN-377", "<ul><li>[AC-1] a button</li></ul>")
+	link, srv := penpotWithLiveFile(t)
+	if out, err := c.run("design", "link", "DEN-377", link, "--ac", "1"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	out, err := c.run("context", "DEN-377")
+	if err != nil || !strings.Contains(out, "[AC-1] board Button (120x40, Page 1) of dendrite-scratch: "+link) || !strings.Contains(out, "color.primary = #3366FF (color, brand)") {
+		t.Errorf("err = %v\n%s", err, out)
+	}
+	out, err = c.runJSON("context", "DEN-377")
+	var got ticketlock.Context
+	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.Design == nil || len(got.Design.Links[0].Tokens) != 5 {
+		t.Errorf("err = %v, JSON context = %s", err, out)
+	}
+
+	clitest.JsonOutput(t, false)
+	srv.Close()
+	assertDesignNote(t, c, "refused")
+	t.Setenv("PENPOT_ACCESS_TOKEN", "")
+	assertDesignNote(t, c, "PENPOT_ACCESS_TOKEN is empty")
+}
+
+// assertDesignNote checks that the context still prints, with one note about the design.
+func assertDesignNote(t *testing.T, c *lifecycleCLI, want string) {
+	t.Helper()
+	out, err := c.run("context", "DEN-377")
+	if err != nil || strings.Count(out, "note: ") != 1 || !strings.Contains(out, want) || !strings.Contains(out, "- [AC-1] a button") || strings.Contains(out, "secret-token") {
+		t.Errorf("err = %v, want one note with %q:\n%s", err, want, out)
 	}
 }

@@ -27,3 +27,25 @@ cp stacks/compose.penpot.yaml ~/.dendrite/stacks/compose.penpot.yaml   # motor r
 dendrite motor stop penpot && dendrite motor start penpot
 docker inspect dendrite-penpot-backend --format '{{range .Config.Env}}{{println .}}{{end}}' | rg PENPOT_FLAGS
 ```
+
+## Attach a design to a ticket
+
+In Penpot select one board and copy its link, then:
+
+```bash
+dendrite chronos design link DEN-123 'http://localhost:9000/#/workspace?file-id=...&page-id=...&board-id=...' --ac 2
+dendrite chronos context DEN-123
+```
+
+`chronos context` (and the MCP tool `dendrite_query_context`) then lists the design tokens and components the board uses:
+
+```text
+Design:
+  - [AC-2] board Button (120x40, Page 1) of UI library: http://localhost:9000/#/workspace?...
+    tokens: color.on-primary = {color.white} -> #FFFFFF (color, brand); color.primary = #3366FF (color, brand)
+    components: Button (variant: ghost|primary)
+```
+
+Without a link Penpot is not called. When Penpot is down or the token is missing, the context prints as usual with one `note:` line. The types are in `docs/specs/penpot/README.md`.
+
+The reader is checked against a running Penpot with `go test -tags penpotlive -run TestLiveFile ./pkg/ui/penpot/design`. It reads the file `dendrite-scratch` and compares it with the captured `testdata/live-scratch.json`; `PENPOT_LIVE_FILE=<file id>` reads another file and only checks that it parses.
