@@ -61,13 +61,13 @@ func NewWorkCmd() *cobra.Command {
 	done.Flags().BoolVar(&force, "force", false, "Remove even with uncommitted or unpushed work, and delete the branch")
 
 	var gcDryRun, gcOffline bool
-	gc := workSub("gc", []string{"prune"}, "Remove copies and branches that are merged (also squash-merged, or by pull request) or whose upstream is gone, and clean", cli.NoArgs,
+	gc := workSub("gc", []string{"prune"}, "Remove copies and branches that are merged (also squash-merged, or by pull request) or whose upstream is gone with nothing left to lose, and clean", cli.NoArgs,
 		func(cmd *cobra.Command, _ []string) error {
 			return runWorkGC(cmd.Context(), gcDryRun, gcOffline, cmd.OutOrStdout())
 		})
 	gc.Long = "Removes the working copies, and the local branches that have no copy, whose work is merged: by a merge, by a squash\n" +
 		"merge (recognised from the history), or by a merged pull request (asked of GitHub). A branch whose upstream was\n" +
-		"deleted on the remote counts as merged too. It first fetches with --prune so deletions on the remote are seen.\n" +
+		"deleted goes too, but only when another remote branch still holds its commits. It first fetches with --prune so deletions on the remote are seen.\n" +
 		"With --offline it neither fetches nor asks GitHub. Copies with uncommitted or unpushed work, protected branches\n" +
 		"and branches with commits no branch holds yet are kept; remote branches are never deleted."
 	cli.AddDryRunFlag(gc, &gcDryRun)
