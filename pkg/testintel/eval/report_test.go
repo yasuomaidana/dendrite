@@ -32,7 +32,7 @@ func TestReportWrite(t *testing.T) {
 	testkit.WriteFile(t, filepath.Join(dir, NotesFile), "## Reasons\n\nBecause.\n", 0o644)
 	testkit.Check(t, sample().Write(dir, []string{"Date: today"}))
 	report := string(testkit.Build(t, func() ([]byte, error) { return os.ReadFile(filepath.Join(dir, ReportFile)) }))
-	for _, want := range []string{"- Date: today", "cost $0.0123",
+	for _, want := range []string{"- Date: today", "at most about $0.0123",
 		"| Hybrid Recall@25 | ≥ 0.90 | 0.950 | ✓ |", "| P@1 after rerank | ≥ 0.75 | 0.500 | ✗ missed |",
 		"| F1, mean of REUSE and CREATE_NEW | ≥ 0.80 | 0.400 | ✗ missed |", "| F1 of REUSE alone | ≥ 0.80 | 0.850 | ✓ |",
 		"REUSE scores F1 0.857", "| degraded | not run (--rung) |", "| local | jina, cross-encoder | 4 |", "| local | not measured |",

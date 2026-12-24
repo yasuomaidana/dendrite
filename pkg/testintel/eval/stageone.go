@@ -30,7 +30,7 @@ func (r *runner) stageOne(ctx context.Context, p plan, rr *RungReport, cutoff fl
 		rag.CloseSidecars() // the embedder and the reranker leave the memory to the chat model
 		r.sidecar.current = ""
 		written, err := r.write(ctx, chat, p.genRows)
-		rr.Generators = append(rr.Generators, generatorScore(chat.Model, written, err))
+		rr.Generators = append(rr.Generators, generatorScore(chat.label(), written, err))
 		if len(first) == 0 {
 			first = written
 		}

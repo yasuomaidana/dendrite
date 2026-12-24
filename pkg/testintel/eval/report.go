@@ -108,7 +108,7 @@ func (r *Report) Markdown(header []string, notes string) string {
 	for _, h := range header {
 		fmt.Fprintf(&b, "- %s\n", h)
 	}
-	fmt.Fprintf(&b, "- Gold rows measured: %d, %d of them bound to a helper\n- Paid models cost %s in total\n\n", r.Rows, r.Bound, usd(r.SpentUSD))
+	fmt.Fprintf(&b, "- Gold rows measured: %d, %d of them bound to a helper\n- Paid models: at most about %s in total. An answer the gateway reports no cost for is estimated at list price plus 2,000 tokens of unreported thinking\n\n", r.Rows, r.Bound, usd(r.SpentUSD))
 	b.WriteString("## Targets (local rung)\n\n" + r.targetsTable())
 	b.WriteString("Always answering REUSE scores F1 " + f3(r.Baseline.ReuseF1()) + " on REUSE alone and " + f3(r.Baseline.MacroF1()) +
 		" on the mean of both. F1 is held out: each fifth of the rows is decided at the cutoff that gives the best mean F1 on the other four.\n\n")

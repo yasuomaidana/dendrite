@@ -32,8 +32,9 @@ type GatewayModel struct {
 		APIBase string `json:"api_base"`
 	} `json:"litellm_params"`
 	ModelInfo struct {
-		Mode              string   `json:"mode"`
-		InputCostPerToken *float64 `json:"input_cost_per_token"`
+		Mode               string   `json:"mode"`
+		InputCostPerToken  *float64 `json:"input_cost_per_token"`
+		OutputCostPerToken *float64 `json:"output_cost_per_token"`
 	} `json:"model_info"`
 }
 

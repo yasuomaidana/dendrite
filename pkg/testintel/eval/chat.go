@@ -58,6 +58,14 @@ type Chat struct {
 	Timeout time.Duration
 }
 
+// label names the model for the report: the gateway's alias and the engine model behind it.
+func (c Chat) label() string {
+	if c.Served.LiteLLMParams.Model == "" {
+		return c.Model
+	}
+	return c.Model + " (" + c.Served.LiteLLMParams.Model + ")"
+}
+
 // Usage is what one or more calls consumed.
 type Usage struct {
 	Calls     int     `json:"calls"`
@@ -112,6 +120,20 @@ func send(req *http.Request) (*http.Response, []byte, error) {
 	return resp, body, err
 }
 
+// hiddenTokens is what an unpriced answer is assumed to have spent on thinking that the gateway does not report. It is
+// high on purpose: the limit must hold although the real number is unknown.
+const hiddenTokens = 2000
+
+// estimate prices an answer the gateway reported no cost for, at the model's list price. Without one, the answer takes
+// what is left of the limit, so it is the last.
+func (c Chat) estimate(in, out int) float64 {
+	price := c.Served.ModelInfo
+	if price.InputCostPerToken == nil || price.OutputCostPerToken == nil {
+		return max(c.Meter.Limit-c.Meter.Spent, 0)
+	}
+	return float64(in)**price.InputCostPerToken + float64(out+hiddenTokens)**price.OutputCostPerToken
+}
+
 func (t *tap) record(resp *http.Response, body []byte, took time.Duration) {
 	var chat struct {
 		Choices []struct {
@@ -137,10 +159,9 @@ func (t *tap) record(resp *http.Response, body []byte, took time.Duration) {
 	if !t.chat.Paid {
 		return
 	}
-	usd, err := strconv.ParseFloat(resp.Header.Get(costHeader), 64)
-	if err != nil && t.failed == nil {
-		// An answer without a price cannot be held to the limit, so it is the last one.
-		usd = max(t.chat.Meter.Limit-t.chat.Meter.Spent, 0)
+	usd, _ := strconv.ParseFloat(resp.Header.Get(costHeader), 64)
+	if usd <= 0 && t.failed == nil {
+		usd = t.chat.estimate(chat.Usage.In, chat.Usage.Out)
 	}
 	t.usage.USD += usd
 	t.chat.Meter.Spent += usd

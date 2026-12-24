@@ -2,6 +2,7 @@ package eval
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -24,6 +25,17 @@ func TestMeterStopsAfterAnAnswerWithoutAPrice(t *testing.T) {
 	_, err = chat.Decompose(context.Background(), j, "log out")
 	testkit.Contains(t, err.Error(), "spending limit")
 	testkit.Equal(t, "calls", g.asked["flash"], 1)
+}
+
+// TestMeterEstimatesAnUnpricedAnswer uses the list price and allows for thinking the gateway does not report.
+func TestMeterEstimatesAnUnpricedAnswer(t *testing.T) {
+	g := serveGateway(t, map[string][]string{"flash": {oneStep}})
+	g.price = "0.0"
+	chat, in, out := g.chatWith("flash", true, 1), 0.001, 0.0001
+	chat.Served.ModelInfo.InputCostPerToken, chat.Served.ModelInfo.OutputCostPerToken = &in, &out
+	_, err := chat.Decompose(context.Background(), journalIn(t), "log in")
+	testkit.Check(t, err)
+	testkit.Equal(t, "10 tokens in, 5 and the allowance out", fmt.Sprintf("%.4f", chat.Meter.Spent), "0.2105")
 }
 
 // TestChatFailuresAreNotJournaled covers a refused call, an unreachable gateway and a body cut short.
