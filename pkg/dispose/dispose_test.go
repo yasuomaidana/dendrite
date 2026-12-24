@@ -106,9 +106,9 @@ func TestASquashMergedFeatureIsFoundThroughItsPullRequestWhenOnline(t *testing.T
 	dir, gh := project(t)
 	ctx := context.Background()
 	branch(t, dir, "DEN-1-squashed/main", "main")
-	gh.Merge("DEN-1-squashed/main", "main", "abc")
+	gh.MergeWithHead("DEN-1-squashed/main", "main", "abc", testkit.Git(t, dir, "rev-parse", "DEN-1-squashed/main"))
 	branch(t, dir, "DEN-2-elsewhere/main", "main")
-	gh.Merge("DEN-2-elsewhere/main", "release", "abc")
+	gh.MergeWithHead("DEN-2-elsewhere/main", "release", "abc", testkit.Git(t, dir, "rev-parse", "DEN-2-elsewhere/main"))
 
 	testkit.Equal(t, "offline sees nothing", len(Features(ctx, Options{Dir: dir, Offline: true})), 0)
 	items := Features(ctx, Options{Dir: dir})
