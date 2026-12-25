@@ -95,8 +95,10 @@ func TestAnUpstreamThatIsDownHasAReason(t *testing.T) {
 }
 
 const (
+	discover   = `{"jsonrpc":"2.0","id":0,"method":"server/discover","params":{}}` + "\n" // some clients ask this first
 	initialize = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}` + "\n"
 	listTools  = `{"jsonrpc":"2.0","id":2,"method":"tools/list"}` + "\n"
+	callStatus = `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"` + StatusTool + `"}}` + "\n"
 )
 
 // session is a running Serve and its client's side.
@@ -110,12 +112,13 @@ type writes chan string
 
 func (w writes) Write(p []byte) (int, error) { w <- string(p); return len(p), nil }
 
-func serve(t *testing.T, ctx context.Context, names ...string) session {
+// start runs serve, which holds the list of tools for at most wait.
+func start(t *testing.T, ctx context.Context, wait time.Duration, names ...string) session {
 	t.Helper()
 	r, w := io.Pipe()
 	s := session{in: w, out: make(writes, 8), done: make(chan error, 1)}
 	entries := enabled(t, names...)
-	go func() { s.done <- Serve(ctx, newServer(), r, writes(s.out), entries) }()
+	go func() { s.done <- serve(ctx, newServer(), r, writes(s.out), entries, wait) }()
 	return s
 }
 
@@ -133,7 +136,9 @@ func receive[T any](t *testing.T, what string, from <-chan T) T {
 func TestServeAnswersInitializeBeforeTheUpstreamsAndListsThemAfterwards(t *testing.T) {
 	npx := upstreamtest.Install(t)
 	resume := npx.Pause()
-	s := serve(t, context.Background(), "playwright")
+	s := start(t, context.Background(), 2*upstreamtest.Limit, "playwright")
+	_, _ = io.WriteString(s.in, discover)
+	testkit.Contains(t, receive(t, "answer to server/discover", s.out), `"id":0`)
 	_, _ = io.WriteString(s.in, initialize)
 	testkit.Contains(t, receive(t, "answer to initialize", s.out), `"id":1`)
 	npx.WaitStarted()
@@ -150,11 +155,34 @@ func TestServeAnswersInitializeBeforeTheUpstreamsAndListsThemAfterwards(t *testi
 	npx.CheckGone()
 }
 
+func TestServeListsItsOwnToolsWhenAnUpstreamHangs(t *testing.T) {
+	npx := upstreamtest.Install(t)
+	resume := npx.Pause()
+	s := start(t, context.Background(), 50*time.Millisecond, "playwright")
+	ask := func(line string) string {
+		_, _ = io.WriteString(s.in, line)
+		return receive(t, "answer to "+line, s.out)
+	}
+	ask(initialize)
+	npx.WaitStarted()
+	early := ask(listTools)
+	testkit.Contains(t, early, StatusTool)
+	testkit.NotContains(t, early, "playwright_browser_navigate")
+	testkit.Contains(t, ask(callStatus), `\"playwright\": \"connecting: `, `\"official_penpot\": \"disabled\"`)
+	resume()
+	listed := func() bool { return strings.Contains(ask(listTools), `"playwright_browser_navigate"`) }
+	testkit.Equal(t, "its tool is listed once it answers", upstreamtest.Eventually(upstreamtest.Limit, listed), true)
+	testkit.Contains(t, ask(callStatus), `\"playwright\": \"ok: 1 tools\"`)
+	_ = s.in.Close()
+	testkit.Equal(t, "error", receive(t, "end after the client left", s.done), nil)
+	npx.CheckGone()
+}
+
 func TestServeEndsWithItsContext(t *testing.T) {
 	npx := upstreamtest.Install(t)
 	npx.Pause() // also while it still connects
 	ctx, cancel := context.WithCancel(context.Background())
-	s := serve(t, ctx, "playwright")
+	s := start(t, ctx, listWait, "playwright")
 	npx.WaitStarted()
 	cancel()
 	testkit.Equal(t, "error", receive(t, "end after the cancellation", s.done), nil)
@@ -162,8 +190,13 @@ func TestServeEndsWithItsContext(t *testing.T) {
 }
 
 func TestServeAnswersRequestsThatArriveAtOnce(t *testing.T) {
-	var out strings.Builder
-	testkit.Check(t, Serve(context.Background(), newServer(), strings.NewReader(initialize+listTools), &out, enabled(t)))
-	testkit.Equal(t, "answers", strings.Count(out.String(), "\n"), 2)
-	testkit.Contains(t, out.String(), StatusTool)
+	never := func(ctx context.Context, srv *mcpserver.Server, in io.Reader, out io.Writer, entries []upstream.Entry) error {
+		return serve(ctx, srv, in, out, entries, 24*time.Hour) // with no upstream on, nothing waits for the time to pass
+	}
+	for _, run := range []func(context.Context, *mcpserver.Server, io.Reader, io.Writer, []upstream.Entry) error{Serve, never} {
+		var out strings.Builder
+		testkit.Check(t, run(context.Background(), newServer(), strings.NewReader(initialize+listTools), &out, enabled(t)))
+		testkit.Equal(t, "answers", strings.Count(out.String(), "\n"), 2)
+		testkit.Contains(t, out.String(), StatusTool)
+	}
 }

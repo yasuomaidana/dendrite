@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -115,6 +116,29 @@ func startWithPlaywright(t *testing.T) (host, upstreamtest.Server) {
 	got, _ := h.call(t, "playwright_browser_navigate", map[string]any{"url": "http://localhost"})
 	testkit.Contains(t, got, "opened with")
 	return h, npx
+}
+
+// Many clients give up on a server that does not list its tools within ten seconds or so. The limit here is higher,
+// for a busy machine, and still far from the minute that an upstream gets to connect.
+func TestMCP_AHangingUpstreamDoesNotHideDendritesOwnTools(t *testing.T) {
+	npx := upstreamtest.Install(t)
+	resume := npx.Pause()
+	begin := time.Now() // to connect counts too
+	h := startSelf(t, "--upstream", "playwright")
+	testkit.Equal(t, "penpot_files is listed", slices.Contains(h.tools(t), "penpot_files"), true)
+	if waited := time.Since(begin); waited > upstreamtest.Limit {
+		t.Errorf("the list of tools took %s", waited)
+	}
+	status, _ := h.call(t, upstreams.StatusTool, nil)
+	testkit.Contains(t, status, `"playwright": "connecting`, `"official_penpot": "disabled"`)
+
+	resume()
+	connected := func() bool {
+		status, _ = h.call(t, upstreams.StatusTool, nil)
+		return strings.Contains(status, `"playwright": "ok: 1 tools"`)
+	}
+	testkit.Equal(t, "playwright connects later", upstreamtest.Eventually(upstreamtest.Limit, connected), true)
+	testkit.Equal(t, "its tool is listed then", slices.Contains(h.tools(t), "playwright_browser_navigate"), true)
 }
 
 func TestMCP_ServersStopWhenTheClientClosesStdin(t *testing.T) {
