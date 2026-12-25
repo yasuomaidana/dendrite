@@ -41,7 +41,7 @@ func known() []upstream.Entry {
 		OutputDir: filepath.Join(statedir.Resolve(".dendrite/playwright"), filepath.Base(dir)),
 	})
 	return []upstream.Entry{
-		{Name: browser.Prefix, Command: browser.Command, Args: browser.Args, Disabled: true},
+		{Name: browser.Prefix, Command: browser.Command, Args: browser.Args, PassEnv: browser.PassEnv, Disabled: true},
 		upstream.OfficialPenpot(),
 	}
 }

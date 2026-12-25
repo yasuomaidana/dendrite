@@ -35,7 +35,6 @@ func Install(t testkit.EnvT) Server {
 	dir := t.TempDir()
 	testkit.WriteFile(t, filepath.Join(dir, "npx"), script, 0o755)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("UPSTREAMTEST_DIR", dir)
 	return Server{t, dir}
 }
 
@@ -55,6 +54,12 @@ func (s Server) Polite() {
 
 // Started says whether a server was started.
 func (s Server) Started() bool { return len(s.pids()) > 0 }
+
+// Environment is the names of the variables that the server was started with, each on a line of its own.
+func (s Server) Environment() string {
+	s.t.Helper()
+	return "\n" + string(testkit.Build(s.t, func() ([]byte, error) { return os.ReadFile(filepath.Join(s.dir, "env")) }))
+}
 
 // pids are the server and its child, once they run.
 func (s Server) pids() []int {
