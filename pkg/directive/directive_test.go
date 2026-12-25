@@ -123,7 +123,7 @@ func TestApplyChangesOneSettingAndRefusesBadOnesUnchanged(t *testing.T) {
 	}{
 		{"coverage.min_percent", 95}, {"coverage.min_percent", 95.5}, {"loc.max_production_lines", 600.0},
 		{"loc.exclude", []string{"x/**"}}, {"loc.exclude", []any{"y/**", "z/**"}}, {"lint.strictness", " Standard "},
-		{"done.auto_done", false}, {"duplication.include_tests", false},
+		{"done.auto_done", false}, {"design.drift_gate", true}, {"duplication.include_tests", false},
 	} {
 		if err := s.Apply(c.key, c.value); err != nil {
 			t.Errorf("%s = %v: %v", c.key, c.value, err)
@@ -201,7 +201,7 @@ func TestParseValueReadsTypedText(t *testing.T) {
 
 func TestKeysAndDescribeCoverEverySetting(t *testing.T) {
 	ks := Keys()
-	testkit.Equal(t, "len(Keys)", len(ks), 37)
+	testkit.Equal(t, "len(Keys)", len(ks), 38)
 	testkit.Equal(t, "Keys[0]", ks[0], "complexity.exclude")
 	text := Describe()
 	for _, k := range ks {
@@ -330,7 +330,8 @@ func TestInterpretReturnsTheStoredValueOfEveryKey(t *testing.T) {
 		"structure.max_files_per_dir": "9", "structure.max_dir_production_lines": "2000", "structure.max_prefix_group": "3", "structure.require_docs": "false", "structure.docs_files": `["README.md"]`, "structure.exclude": `["d"]`,
 		"immune.approve_max": "10", "immune.hold_max": "40", "immune.scanner_version": `"2.12.0"`,
 		"lint.strictness": `"standard"`, "security.fail_on": `"medium"`, "security.secrets": "false",
-		"done.auto_done": "false", "done.human_review_labels": `["x"]`, "languages.preference": `["go"]`,
+		"design.drift_gate": "true",
+		"done.auto_done":    "false", "done.human_review_labels": `["x"]`, "languages.preference": `["go"]`,
 		"git.integration_branch": `"main"`, "git.feature_prefix": `"feat/"`,
 		"rea.labels": `["reverse"]`, "rea.title_prefixes": `["[RE]"]`, "rea.refusal_owner": `"none"`, "rea.refusal_model": `"gemini-3.8-flash-high"`, "rea.engine": `"rizin"`, "rea.sandbox": `"host"`,
 	}

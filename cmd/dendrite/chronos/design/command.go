@@ -21,7 +21,7 @@ import (
 // NewCmd builds `chronos design`.
 func NewCmd() *cobra.Command {
 	cmd := cli.NewGroupCmd("design", "Attach Penpot designs to tickets", "")
-	cmd.AddCommand(newLinkCmd())
+	cmd.AddCommand(newLinkCmd(), newCheckCmd())
 	return cmd
 }
 
@@ -43,6 +43,51 @@ func newLinkCmd() *cobra.Command {
 	}
 	cmd.Flags().IntVar(&ac, "ac", 0, "Number of the acceptance criterion the design belongs to (default: the whole ticket)")
 	return cmd
+}
+
+func newCheckCmd() *cobra.Command {
+	var worktree string
+	cmd := &cobra.Command{
+		Use:   "check <ticket>",
+		Short: "Compare the design a ticket links with the code, and report a difference on the ticket",
+		Long: "Compares the linked design tokens with the CSS custom properties (color.primary is --color-primary) and the\n" +
+			"variant properties of the linked components with the props of the Svelte or React file of that name. The\n" +
+			"differences are kept in one comment on the ticket, which is edited when they change. A Penpot that cannot be\n" +
+			"read is a note. `chronos finish` runs the same check and is blocked by a difference only when the directive\n" +
+			"`[design] drift_gate` is on.",
+		Example: "dendrite chronos design check DEN-377",
+		Args:    cli.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return planecli.PlaneRun(func(c *plane.Client) error {
+				return check(cmd.Context(), planecli.LifecycleIn(c, worktree), args[0], cmd.OutOrStdout())
+			})
+		},
+	}
+	cmd.Flags().StringVar(&worktree, "worktree", "", "Working copy to compare (default: the current directory)")
+	return cmd
+}
+
+func check(ctx context.Context, l *ticketlock.Lifecycle, ref string, out io.Writer) error {
+	ticket, rep, err := l.CheckDrift(ctx, ref, ticketlock.DesignDrift)
+	switch {
+	case err != nil:
+		return err
+	case cli.Globals.JSON:
+		return cli.WriteJSON(out, rep)
+	case rep == nil:
+		fmt.Fprintf(out, "[i] %s links no Penpot design\n", ticket)
+		return nil
+	case len(rep.Differences) > 0:
+		fmt.Fprintf(out, "[!] %s\n", rep.Summary())
+	case rep.Incomplete:
+		fmt.Fprintf(out, "[i] No difference found for %s, but not everything could be read\n", ticket)
+	default:
+		fmt.Fprintf(out, "[✓] The design %s links and the code agree\n", ticket)
+	}
+	for _, n := range rep.Notes {
+		fmt.Fprintf(out, "    note: %s\n", n)
+	}
+	return nil
 }
 
 func link(ctx context.Context, l *ticketlock.Lifecycle, ref, url string, ac int, out io.Writer) error {

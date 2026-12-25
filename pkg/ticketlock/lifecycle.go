@@ -278,12 +278,16 @@ func (l *Lifecycle) Comment(ctx context.Context, ticket, kind, body string) erro
 
 // post writes one marker comment. The sidecar wraps the text in a paragraph and does not escape it.
 func (l *Lifecycle) post(ctx context.Context, ticket, kind, body string, c Claim) error {
-	text := "[dendrite:" + kind + "] " + strings.ReplaceAll(html.EscapeString(strings.TrimSpace(body)), "\n", "<br>") +
-		"<br><sub>" + html.EscapeString(l.footer(c)) + "</sub>"
-	if err := l.Board.Svc.Comment(ctx, l.Board.Client, ticket, text); err != nil {
+	if err := l.Board.Svc.Comment(ctx, l.Board.Client, ticket, l.commentHTML(kind, body, c)); err != nil {
 		return fmt.Errorf("comment on %s: %w", ticket, err)
 	}
 	return nil
+}
+
+// commentHTML is a marker comment without the paragraph around it.
+func (l *Lifecycle) commentHTML(kind, body string, c Claim) string {
+	return "[dendrite:" + kind + "] " + strings.ReplaceAll(html.EscapeString(strings.TrimSpace(body)), "\n", "<br>") +
+		"<br><sub>" + html.EscapeString(l.footer(c)) + "</sub>"
 }
 
 func (l *Lifecycle) footer(c Claim) string {

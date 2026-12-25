@@ -98,6 +98,27 @@ What `dendrite chronos context` and `dendrite_query_context` return in the field
 | `more_tokens`, `more_components` | int, optional | how many were left out |
 | `note` | string, optional | one line saying what is wrong with this link, for example a deleted board |
 
+## Drift
+
+`dendrite chronos design check <ticket>` and `dendrite chronos finish` compare what the ticket's links point to with the code of the working copy (`pkg/ui/penpot/drift`). Every token and component counts, without the limits of a Context.
+
+| Design | Code | Drift when |
+|---|---|---|
+| a token, every definition that counts | the CSS custom property of that name in `.css`, `.scss`, `.less`, `.svelte` and `.vue` files, every definition | no definition on one side equals one on the other, or the property is not defined |
+| a component's variant property | the props of the Svelte or React file named after the component (`Button.svelte`, `icon-button.tsx`, `Button/index.tsx`) | the file has no prop of that name, and the values are not just states the markup styles (`hover:`, `focus:`, and `default`) |
+
+Names are compared without case and separators: `color.on-primary`, `--color-on-primary` and `Color/OnPrimary` are one. Values are compared after the notation is removed: hex and `rgb()` colours, `px`, `rem` (16 px), `%`, `calc()` and Penpot's unevaluated arithmetic, `var()` references, quotes. The code may add fallback fonts and may have more props. The values of a prop are shown and not compared.
+
+These are notes, never drift:
+
+- Penpot, the token or a file of the code cannot be read;
+- the value used (`resolved`, or `value` when it is absent) still holds an alias, or is an object such as a shadow, or a library typography;
+- a colour in a notation that is not converted (`hsl()`, `oklch()`, a named colour) that is not written the same on both sides, or a `var()` to an unknown property;
+- a component without a file of its name;
+- the code defines none of the linked tokens: it keeps them somewhere else. As soon as one is found, the others count as not defined.
+
+The differences are kept in one comment on the ticket, `[dendrite:drift <fingerprint>]`. It is added with the first difference, edited when the differences change or end, and not touched when they are the same. The directive `[design] drift_gate` (off by default; `dendrite directive set design.drift_gate=true`) lets a difference block `finish`.
+
 ## Rules for every consumer
 
 - Authenticate with `PENPOT_ACCESS_TOKEN` through `pkg/ui/penpot/rpc`; the token never appears in output, errors, comments or logs.

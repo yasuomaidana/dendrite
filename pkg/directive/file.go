@@ -152,5 +152,8 @@ func Encode(s Set) []byte {
 	line("refusal_model = %s", strconv.Quote(s.Rea.RefusalModel))
 	line("engine = %s", strconv.Quote(s.Rea.Engine))
 	line("sandbox = %s", strconv.Quote(s.Rea.Sandbox))
+	line("")
+	line("[design]")
+	line("drift_gate = %t", s.Design.DriftGate)
 	return []byte(b.String())
 }

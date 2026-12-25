@@ -9,6 +9,7 @@ import (
 	"Dendrite/pkg/quality/gate"
 	"Dendrite/pkg/rag"
 	"Dendrite/pkg/tracker"
+	"Dendrite/pkg/ui/penpot/drift"
 	"context"
 	"errors"
 	"fmt"
@@ -58,6 +59,11 @@ type FinishChecks struct {
 	// Propose opens the pull request of a branch that merges into a trunk agents never push, and returns its URL.
 	// Nil proposes nothing.
 	Propose func(ctx context.Context, r pullrequest.Request) (string, error)
+	// Drift compares the code in dir with the Penpot design the ticket links; nil when nothing is linked. A nil
+	// Drift compares nothing.
+	Drift func(ctx context.Context, dir, ticket string) *drift.Report
+	// DriftGate lets a difference block the ticket; without it a difference is only reported.
+	DriftGate bool
 	// AutoDone lets a clean finish set Done; without it every clean finish waits in To Verify.
 	AutoDone bool
 	// HumanReviewLabels are the ticket labels that always need a person; empty means HumanReviewLabel.
@@ -77,7 +83,7 @@ type FinishResult struct {
 var ErrNotInProgress = errors.New("only a ticket that is In Progress can be finished")
 
 // Finish ends the session's work on a ticket. Stage 1 is the quality gate, stage 2 the review of the branch's
-// diff against each [AC-n]. A failed stage blocks the ticket with the three-part handoff. A clean finish sets
+// diff against each [AC-n]; between them the linked Penpot design is compared with the code. A failed stage blocks the ticket with the three-part handoff. A clean finish sets
 // Done when the policy allows it and the ticket carries no human-review label, and To Verify (with the report as
 // a comment) otherwise, including when the ticket lists no criteria or the review could not run: an unchecked
 // ticket is never Done. A branch that merges into main or master is proposed by pull request, and its ticket
@@ -96,6 +102,10 @@ func (l *Lifecycle) Finish(ctx context.Context, ref string, c FinishChecks) (Fin
 	res.Gate = runGate(ctx, c, l.Dir, ticket)
 	if !res.Gate.Passed {
 		return l.blockFinish(ctx, res, "The quality gate failed.\n"+res.Gate.Report, "Make the quality gate pass, then finish again.")
+	}
+
+	if summary := l.driftStage(ctx, c, ticket, &res); summary != "" {
+		return l.blockFinish(ctx, res, summary, "Make the code match the Penpot design (or change the design), then finish again.")
 	}
 
 	qc, err := l.Describe(ctx, ticket)
@@ -287,7 +297,7 @@ const gateTimeout = 30 * time.Minute
 // and coverage run as the gate, the local model behind the LiteLLM gateway as the acceptance reviewer, the
 // branch's diff against the integration branch, and the project's `[done] auto_done` directive (on when unset).
 func DefaultFinishChecks(dir string) FinishChecks {
-	return FinishChecks{Gate: qualityGate, Review: proofReviewer(dir).Review, Diff: branchDiff, Propose: pullrequest.PushAndOpen, AutoDone: AutoDone(dir), HumanReviewLabels: HumanReviewLabels(dir)}
+	return FinishChecks{Gate: qualityGate, Drift: DesignDrift, DriftGate: driftGate(dir), Review: proofReviewer(dir).Review, Diff: branchDiff, Propose: pullrequest.PushAndOpen, AutoDone: AutoDone(dir), HumanReviewLabels: HumanReviewLabels(dir)}
 }
 
 // qualityGate is stage 1 of a finish: the project's tests, then the quality gates of its directives judged on what

@@ -141,7 +141,7 @@ func TestLongDesignsAreCutAndUnsafeTextIsFlattened(t *testing.T) {
 			t.Errorf("text lacks %q:\n%s", want, out)
 		}
 	}
-	if got := oneLine(strings.Repeat("é", 500)); len([]rune(got)) != maxLine+1 {
+	if got := OneLine(strings.Repeat("é", 500)); len([]rune(got)) != maxLine+1 {
 		t.Errorf("a long line keeps %d characters", len([]rune(got)))
 	}
 }
