@@ -321,7 +321,13 @@ func (m *Manager) inspect(ctx context.Context, e worktreeEntry, offline bool) Co
 	}
 	track, _ := m.git(ctx, m.repoDir, "for-each-ref", "--format=%(upstream:track)", "refs/heads/"+e.branch)
 	c.UpstreamGone = strings.Contains(track, "[gone]")
-	if ahead, err := m.git(ctx, e.path, "rev-list", "--count", "@{upstream}..HEAD"); err == nil && !c.UpstreamGone {
+	if c.UpstreamGone {
+		if !merged.Merged() {
+			c.Ahead = m.unpushed(ctx, e.head)
+		}
+		return c
+	}
+	if ahead, err := m.git(ctx, e.path, "rev-list", "--count", "@{upstream}..HEAD"); err == nil {
 		fmt.Sscanf(ahead, "%d", &c.Ahead)
 	}
 	return c
