@@ -168,6 +168,12 @@ func freeChat(m GatewayModel) bool {
 	return !strings.Contains(strings.ToLower(m.ModelName+m.LiteLLMParams.Model), "embed")
 }
 
+// FreeLocal reports whether m is a zero-cost chat model on a known local engine, so asking it costs nothing.
+func (m GatewayModel) FreeLocal() bool {
+	_, local := localEngine(m)
+	return local && freeChat(m)
+}
+
 // localEngine names the local engine serving m: from its api_base, else Ollama for ollama/ models.
 func localEngine(m GatewayModel) (inference.EngineType, bool) {
 	if engine, ok := inference.EngineAt(m.LiteLLMParams.APIBase); ok {

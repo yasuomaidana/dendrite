@@ -48,6 +48,21 @@ func TestReportWrite(t *testing.T) {
 	testkit.Equal(t, "local", thresholds[models.RungLocal], Threshold{Reuse: 0.42, Calibrated: true, Rows: 4})
 }
 
+// TestThresholdsAreMarkedNotForProduction holds what the command writes, and the committed file, to the mark.
+func TestThresholdsAreMarkedNotForProduction(t *testing.T) {
+	dir := t.TempDir()
+	testkit.Check(t, sample().Write(dir, nil))
+	for _, path := range []string{filepath.Join(dir, ThresholdsFile), "../../../docs/specs/test-intel/" + ThresholdsFile} {
+		raw := testkit.Build(t, func() ([]byte, error) { return os.ReadFile(path) })
+		var rungs map[models.Rung]map[string]any
+		testkit.Check(t, json.Unmarshal(raw, &rungs))
+		testkit.Equal(t, path+" rungs", len(rungs), len(AllRungs))
+		for rung, fields := range rungs {
+			testkit.Equal(t, path+" "+string(rung)+" production", fields["production"], any(false))
+		}
+	}
+}
+
 func TestReportWithoutTheLocalRung(t *testing.T) {
 	r := &Report{}
 	for _, target := range r.Targets() {

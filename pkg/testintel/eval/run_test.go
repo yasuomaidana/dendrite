@@ -127,7 +127,7 @@ func TestRunMeasuresEveryRungAndResumes(t *testing.T) {
 	cfg := lab(t)
 	g := serveGateway(t, map[string][]string{"local-coder": {oneStep}, "flash": {oneStep}, "flash as judge": {`{"order":[1],"confidence":0.9}`}})
 	paid := g.chatWith("flash", true, 1)
-	cfg.Local, cfg.Paid = []Chat{g.chatWith("local-coder", false, 0)}, &paid
+	cfg.Local, cfg.Paid, cfg.PaidSample = []Chat{g.chatWith("local-coder", false, 0)}, &paid, 5
 	first := testkit.Build(t, func() (*Report, error) { return Run(context.Background(), cfg) })
 	testkit.Equal(t, "rows", first.Rows, 5)
 	testkit.Equal(t, "bound", first.Bound, 3)
@@ -193,6 +193,25 @@ func TestRunStopsPaidModelsAtTheLimit(t *testing.T) {
 	t.Setenv("STANDIN_FAIL", "test_rag.bind")
 	rr, _ = run(1)
 	testkit.Contains(t, rr.Status, "unavailable: test_rag.bind")
+}
+
+// TestRunNeverPaysWithoutASampleAndALimit asks no paid model unless both were chosen.
+func TestRunNeverPaysWithoutASampleAndALimit(t *testing.T) {
+	cfg := lab(t)
+	g := serveGateway(t, map[string][]string{"flash": {oneStep}, "flash as judge": {`{"order":[1],"confidence":0.9}`}})
+	cfg.Rungs = []models.Rung{models.RungGateway}
+	for name, tc := range map[string]struct {
+		sample int
+		limit  float64
+	}{"neither": {0, 0}, "no limit": {4, 0}, "no sample": {0, 1}, "negative": {-1, -1}} {
+		paid := g.chatWith("flash", true, tc.limit)
+		cfg.Paid, cfg.PaidSample, cfg.State = &paid, tc.sample, t.TempDir()
+		r := testkit.Build(t, func() (*Report, error) { return Run(context.Background(), cfg) })
+		rr := rungOf(t, r, models.RungGateway)
+		testkit.Contains(t, rr.Status, "not run: paid models need --paid-sample and --max-usd")
+		testkit.Equal(t, name+" calibrated", rr.Threshold.Calibrated, false)
+		testkit.Equal(t, name+" calls", g.asked["flash"]+g.asked["flash as judge"], 0)
+	}
 }
 
 // TestRunWithoutAUsableChatModel still measures binding, and says why there are no steps by a model.

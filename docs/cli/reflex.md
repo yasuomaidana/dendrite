@@ -60,11 +60,11 @@ dendrite reflex eval [flags]
 | :--- | :--- |
 | `--generate-sample` | Gold rows each local chat model decomposes (0: all) |
 | `--goldset` | Labelled steps, one JSON object per line (default: docs/specs/test-intel/goldset.jsonl) |
-| `--max-usd` | Most to spend on paid models, in US dollars (default: 0.05) |
-| `--model` | More local gateway models to measure in Stage 1 |
+| `--max-usd` | Most to spend on paid models, in US dollars; paid models run only with this and --paid-sample |
+| `--model` | More free local gateway models to measure in Stage 1 |
 | `--offline` | Never use gateway models |
 | `--out` | Directory of the report and the thresholds (default: the gold set's) |
-| `--paid-sample` | Gold rows and pairs each paid stage measures (0: all) (default: 40) |
+| `--paid-sample` | Gold rows and pairs each paid stage measures; paid models run only with this and --max-usd |
 | `--pairs` | Labelled step pairs that check the thresholds (default: cukereuse-pairs.jsonl beside the gold set) |
 | `--repo` | Checkout of a gold set repository, name=path (default: this project and its synapse peers) |
 | `--rung` | Rungs to measure (default: [local,gateway,degraded]) |
@@ -75,6 +75,7 @@ dendrite reflex eval [flags]
 ```bash
 dendrite test eval --goldset docs/specs/test-intel/goldset.jsonl --json
 dendrite test eval --sample 20 --generate-sample 5 --offline --out /tmp/eval
+dendrite test eval --rung gateway --paid-sample 30 --max-usd 0.05 --out /tmp/eval
 dendrite test eval --rung degraded --repo rag-rs=../dendrite-rag-rs
 ```
 

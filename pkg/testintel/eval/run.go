@@ -28,8 +28,8 @@ type Config struct {
 	Rungs []models.Rung
 	// State keeps the journal and the scratch indexes between runs.
 	State string
-	// Samples cap the rows a stage measures (0 for all): Sample the binding of free rungs, GenerateSample each local
-	// chat model, PaidSample every paid stage.
+	// Samples cap the rows a stage measures: Sample the binding of free rungs and GenerateSample each local chat model
+	// (0 for all), PaidSample every paid stage (0 asks no paid model).
 	Sample, GenerateSample, PaidSample int
 	// Local are the local chat models, the ladder's own choice first; Paid is the gateway's, when it serves one.
 	Local []Chat
@@ -76,6 +76,9 @@ type Threshold struct {
 	// Calibrated is false when the rung could not be measured and Reuse is still the default.
 	Calibrated bool `json:"calibrated"`
 	Rows       int  `json:"rows"`
+	// Production is always false: a cutoff is a measurement on this gold set, not a default to bind with. Those are
+	// bind.DefaultThresholds, which a person changes.
+	Production bool `json:"production"`
 }
 
 // Report is the outcome of an evaluation.
@@ -200,6 +203,9 @@ func (r *runner) planFor(rung models.Rung) (plan, string) {
 	default:
 		if r.cfg.Paid == nil {
 			return p, "unavailable: no paid gateway model is served or allowed"
+		}
+		if r.cfg.PaidSample <= 0 || r.cfg.Paid.Meter.Limit <= 0 {
+			return p, "not run: paid models need --paid-sample and --max-usd"
 		}
 		paid := *r.cfg.Paid
 		p.bind = func(ctx context.Context, pool *Pool, text string) (Answer, error) {

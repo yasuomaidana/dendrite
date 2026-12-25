@@ -3,9 +3,13 @@ package testintel
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"Dendrite/cmd/dendrite/internal/cli"
@@ -70,6 +74,28 @@ func TestEvalJSON(t *testing.T) {
 	text, code := evalOutput(t, append(args, "--rung", "degraded")...)
 	testkit.Equal(t, "exit", code, 0)
 	testkit.Contains(t, text, "Hybrid Recall@25 (at least 0.90): not measured")
+}
+
+// TestEvalAsksNoPaidModelByDefault serves a paid model and runs without the two flags that allow it, then with one.
+func TestEvalAsksNoPaidModelByDefault(t *testing.T) {
+	args, _ := evalEnv(t)
+	paidCalls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/model/info" {
+			paidCalls++
+			return
+		}
+		fmt.Fprint(w, `{"data":[{"model_name":"flash","litellm_params":{"model":"gemini/flash"},"model_info":{"mode":"chat","input_cost_per_token":1e-7}}]}`)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("LITELLM_PROXY_URL", srv.URL)
+	online := append(slices.DeleteFunc(args, func(a string) bool { return a == "--offline" }), "--rung", "gateway")
+	for _, extra := range [][]string{nil, {"--paid-sample", "2"}, {"--max-usd", "1"}} {
+		out, code := evalOutput(t, append(slices.Clone(online), extra...)...)
+		testkit.Equal(t, "exit", code, 0)
+		testkit.Contains(t, squeeze(out), "gateway not run: paid models need --paid-sample and --max-usd")
+	}
+	testkit.Equal(t, "paid calls", paidCalls, 0)
 }
 
 func TestEvalErrors(t *testing.T) {

@@ -50,10 +50,12 @@ func NewEvalCmd() *cobra.Command {
 		Long: "Runs both stages over a labelled gold set on each rung (degraded, local, gateway) and writes\n" +
 			"eval-report.md and thresholds.json beside the gold set. Every answer is kept in a journal, so a\n" +
 			"stopped run resumes where it was. Local models run one at a time and are unloaded afterwards;\n" +
-			"no model is downloaded. Paid models stop at --max-usd, answers of earlier runs included.\n" +
+			"no model is downloaded. Paid models run only with both --paid-sample and --max-usd, and stop at that\n" +
+			"limit, answers of earlier runs included.\n" +
 			"The degraded rung is always reported, and a rung that cannot run is listed with the reason.",
 		Example: "dendrite test eval --goldset docs/specs/test-intel/goldset.jsonl --json\n" +
 			"dendrite test eval --sample 20 --generate-sample 5 --offline --out /tmp/eval\n" +
+			"dendrite test eval --rung gateway --paid-sample 30 --max-usd 0.05 --out /tmp/eval\n" +
 			"dendrite test eval --rung degraded --repo rag-rs=../dendrite-rag-rs",
 		Args: cli.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -67,11 +69,11 @@ func NewEvalCmd() *cobra.Command {
 	fl.StringVar(&f.state, "state", "", "Directory of the journal (default: cache/testintel-eval in the Dendrite home)")
 	fl.StringToStringVar(&f.repos, "repo", nil, "Checkout of a gold set repository, name=path (default: this project and its synapse peers)")
 	fl.StringSliceVar(&f.rungs, "rung", []string{"local", "gateway", "degraded"}, "Rungs to measure")
-	fl.StringSliceVar(&f.extra, "model", nil, "More local gateway models to measure in Stage 1")
+	fl.StringSliceVar(&f.extra, "model", nil, "More free local gateway models to measure in Stage 1")
 	fl.IntVar(&f.sample, "sample", 0, "Gold rows to bind on the free rungs (0: all)")
 	fl.IntVar(&f.generateSample, "generate-sample", 0, "Gold rows each local chat model decomposes (0: all)")
-	fl.IntVar(&f.paidSample, "paid-sample", 40, "Gold rows and pairs each paid stage measures (0: all)")
-	fl.Float64Var(&f.maxUSD, "max-usd", 0.05, "Most to spend on paid models, in US dollars")
+	fl.IntVar(&f.paidSample, "paid-sample", 0, "Gold rows and pairs each paid stage measures; paid models run only with this and --max-usd")
+	fl.Float64Var(&f.maxUSD, "max-usd", 0, "Most to spend on paid models, in US dollars; paid models run only with this and --paid-sample")
 	fl.DurationVar(&f.timeout, "timeout", 2*time.Minute, "Longest wait for one model answer")
 	fl.BoolVar(&f.models.Offline, "offline", false, "Never use gateway models")
 	return cmd

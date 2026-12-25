@@ -6,7 +6,7 @@ All notable changes to Dendrite are listed here. The format follows [Keep a Chan
 
 ### Added
 
-- **`dendrite test eval` measures Test Intelligence (DEN-957):** it runs step writing and helper binding over the labelled gold set on the local, gateway and degraded rungs, and writes `eval-report.md` and one REUSE cutoff per rung to `thresholds.json`. A stopped run resumes from its journal, and paid models stop at `--max-usd`.
+- **`dendrite test eval` measures Test Intelligence (DEN-957):** it runs step writing and helper binding over the labelled gold set on the local, gateway and degraded rungs, and writes `eval-report.md` and one REUSE cutoff per rung to `thresholds.json`. A stopped run resumes from its journal, and paid models run only with `--paid-sample` and `--max-usd`.
 - **Documentation-only pull requests skip the heavy steps:** the generated workflow adds a scope step after the checkout of every job that builds, and gates that job's later steps on it. `scripts/ci-scope.sh` (installed by `dendrite soma prepare`) answers `code=false` only for a pull request whose files are all Markdown or licence files and none was deleted or renamed; a push, a schedule, a manual run or any doubt answers `code=true`. Every job still starts and reports, so a required check is never left waiting, and the `release-refs` and `db-access` guard jobs always run in full. Comment-only source changes are not skipped, because doc comments are doctests.
 
 ### Fixed

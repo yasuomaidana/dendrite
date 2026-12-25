@@ -160,7 +160,7 @@ func (t *tap) record(resp *http.Response, body []byte, took time.Duration) {
 		return
 	}
 	usd, _ := strconv.ParseFloat(resp.Header.Get(costHeader), 64)
-	if usd <= 0 && t.failed == nil {
+	if usd <= 0 && resp.StatusCode == http.StatusOK { // billed, also when it holds no answer
 		usd = t.chat.estimate(chat.Usage.In, chat.Usage.Out)
 	}
 	t.usage.USD += usd
@@ -175,7 +175,8 @@ type Matrix struct {
 	Paid *Chat
 }
 
-// ResolveMatrix picks the models from what the gateway serves. An alias it does not serve is an error.
+// ResolveMatrix picks the models from what the gateway serves. An alias it does not serve is an
+// error, and so is a local one that could cost money: no limit holds for local models.
 func ResolveMatrix(ctx context.Context, opts models.Options, extra []string, meter *Meter, timeout time.Duration) (Matrix, error) {
 	var m Matrix
 	served, err := rag.GatewayModels(ctx, opts.Key)
@@ -189,6 +190,9 @@ func ResolveMatrix(ctx context.Context, opts models.Options, extra []string, met
 		i := slices.IndexFunc(served, func(g rag.GatewayModel) bool { return g.ModelName == alias })
 		if i < 0 {
 			return fmt.Errorf("the gateway does not serve %q", alias)
+		}
+		if !paid && !served[i].FreeLocal() {
+			return fmt.Errorf("%q is not a free model on a local engine; a paid one is measured on the gateway rung only", alias)
 		}
 		c := Chat{Model: alias, Served: served[i], Paid: paid, Gateway: gateway, Meter: meter, Timeout: timeout}
 		if paid {

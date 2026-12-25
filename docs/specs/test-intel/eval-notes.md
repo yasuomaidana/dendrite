@@ -10,7 +10,7 @@ The targets were not lowered, and nothing was tuned on the gold set. The one thi
 
 **F1 and the cutoffs (DEN-1111).** The confidence does not tell the two decisions apart: on the local rung a row with a helper is surer than a row without one in 45.6% of the pairs, where chance is 50%. The sweep therefore ends at 0.00, which means reuse every time.
 
-**None of the cutoffs in `thresholds.json` is a production default.** `"calibrated": true` there only says that the sweep ran. On the cukereuse pairs the local and degraded cutoffs accept every pair as a duplicate, or nearly so (recall 1.000, precision below 0.49). No code reads the file: `dendrite test plan` uses the strict defaults of `pkg/testintel/bind`, which are 0.80 for the local and gateway rungs and 0.90 for the degraded one. That the gateway sweep also ended at 0.80, on 30 rows, does not confirm that default.
+**None of the cutoffs in `thresholds.json` is a production default.** The file says so itself with `"production": false`; `"calibrated": true` there only says that the sweep ran. On the cukereuse pairs the local and degraded cutoffs accept every pair as a duplicate, or nearly so (recall 1.000, precision below 0.49). No code reads the file: `dendrite test plan` uses the strict defaults of `pkg/testintel/bind`, which are 0.80 for the local and gateway rungs and 0.90 for the degraded one. That the gateway sweep also ended at 0.80, on 30 rows, does not confirm that default.
 
 **F1 has two readings.** The ticket names one REUSE/CREATE_NEW F1. The report shows the F1 of REUSE alone and the mean of both decisions; both miss the bar, and neither beats always answering REUSE by a useful margin.
 

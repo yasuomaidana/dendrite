@@ -38,6 +38,20 @@ func TestMeterEstimatesAnUnpricedAnswer(t *testing.T) {
 	testkit.Equal(t, "10 tokens in, 5 and the allowance out", fmt.Sprintf("%.4f", chat.Meter.Spent), "0.2105")
 }
 
+// TestMeterCountsAReplyWithoutAnAnswer charges a successful reply that holds no answer: the provider billed it.
+func TestMeterCountsAReplyWithoutAnAnswer(t *testing.T) {
+	empty := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":5}}`)
+	}))
+	t.Cleanup(empty.Close)
+	in, out := 0.001, 0.0001
+	chat := (&gatewayServer{URL: empty.URL}).chatWith("flash", true, 0.2)
+	chat.Served.ModelInfo.InputCostPerToken, chat.Served.ModelInfo.OutputCostPerToken = &in, &out
+	_, err := chat.Decompose(context.Background(), journalIn(t), "log in")
+	testkit.Contains(t, err.Error(), "the gateway sent no answer")
+	testkit.Equal(t, "spent", fmt.Sprintf("%.4f", chat.Meter.Spent), "0.2105")
+}
+
 // TestChatFailuresAreNotJournaled covers a refused call, an unreachable gateway and a body cut short.
 func TestChatFailuresAreNotJournaled(t *testing.T) {
 	cut := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -85,6 +99,12 @@ func TestResolveMatrix(t *testing.T) {
 	if _, err = resolve(models.Options{}, "gone"); err == nil {
 		t.Error("an alias the gateway does not serve must fail")
 	}
+	m, err = resolve(models.Options{Offline: true}, "flash")
+	if err == nil {
+		t.Fatal("a paid alias must not be measured as a local model, where no limit holds")
+	}
+	testkit.Contains(t, err.Error(), `"flash" is not a free model on a local engine`)
+	testkit.Equal(t, "local models without the paid alias", len(m.Local), 1)
 	t.Setenv("LITELLM_PROXY_URL", "http://127.0.0.1:1")
 	if _, err = resolve(models.Options{}); err == nil {
 		t.Error("an unreachable gateway must fail")

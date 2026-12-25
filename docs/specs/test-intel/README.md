@@ -121,8 +121,8 @@ Stop and ask (then record the answer with `dendrite chronos decision`) before: a
 - **Resuming:** every answer is kept in `cache/testintel-eval/journal.jsonl` in the Dendrite home. A stopped run continues there, and an answer is asked again only when the step, the model or the helpers of the repository change.
 - **Samples:** `--sample`, `--generate-sample` and `--paid-sample` take rows spread over the whole gold set, so a small sample still covers every language and repository.
 - **Rungs:** the degraded rung must answer. Another rung that cannot is listed with the reason, and keeps its default cutoff with `"calibrated": false`.
-- **Models:** one chat model at a time, unloaded afterwards; the sidecar's models leave the memory first. Paid models stop at `--max-usd`.
-- **Cutoffs:** each rung gets the cutoff with the best mean F1 over REUSE and CREATE_NEW, and a tie takes the higher one. F1 is reported on held-out fifths. The cukereuse pairs check a cutoff and never choose it.
+- **Models:** one chat model at a time, unloaded afterwards; the sidecar's models leave the memory first. Paid models run only when `--paid-sample` and `--max-usd` are both given, and stop at that limit; `--model` takes free local models only.
+- **Cutoffs:** each rung gets the cutoff with the best mean F1 over REUSE and CREATE_NEW, and a tie takes the higher one. F1 is reported on held-out fifths. The cukereuse pairs check a cutoff and never choose it. Every entry of `thresholds.json` says `"production": false`: the defaults that bind are in `pkg/testintel/bind`.
 - **F1:** 75% of the gold rows are bound, so answering REUSE every time already scores 0.857 on REUSE alone. Read that number only next to the mean of both decisions.
 - **Private repositories:** pass their own gold set, `--repo name=path` and an `--out` outside this repository.
 
