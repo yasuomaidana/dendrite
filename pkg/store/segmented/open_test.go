@@ -3,10 +3,13 @@ package segmented
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"Dendrite/pkg/statedir"
+	"Dendrite/pkg/testkit"
 )
 
 func TestOneNewStoreOpensFromSeveralProcessesAtOnce(t *testing.T) {
@@ -36,17 +39,50 @@ func TestRetryLockedRepeatsOnlyForALock(t *testing.T) {
 	}{
 		"success":            {[]error{nil}, 1, nil},
 		"lock then success":  {[]error{locked, locked, nil}, 3, nil},
-		"lock that stays":    {[]error{locked, locked, locked, locked}, 3, locked},
 		"another error":      {[]error{other, nil}, 1, other},
 		"lock then an error": {[]error{locked, other, nil}, 2, other},
 	} {
 		t.Run(name, func(t *testing.T) {
 			calls := 0
-			err := retryLocked(3, 0, func() error { calls++; return c.results[calls-1] })
+			err := retryLocked(time.Minute, 0, func(time.Duration) error { calls++; return c.results[calls-1] })
 			if calls != c.calls || !errors.Is(err, c.want) {
 				t.Errorf("%d calls, %v; want %d calls, %v", calls, err, c.calls, c.want)
 			}
 		})
+	}
+}
+
+func TestRetryLockedGivesUpAtTheLimit(t *testing.T) {
+	const limit = 60 * time.Millisecond
+	locked := errors.New("database is locked")
+	var waits []time.Duration
+	err := retryLocked(limit, 20*time.Millisecond, func(wait time.Duration) error {
+		waits = append(waits, wait)
+		return locked
+	})
+	if !errors.Is(err, locked) || !strings.Contains(err.Error(), "another process keeps the store locked") {
+		t.Errorf("error = %v", err)
+	}
+	if len(waits) == 0 || len(waits) > 4 {
+		t.Errorf("%d attempts in %s with pauses of 20ms", len(waits), limit)
+	}
+	for i, w := range waits {
+		if w <= 0 || w > limit || (i > 0 && w >= waits[i-1]) {
+			t.Errorf("attempt %d may wait %s: want only what is left of %s", i, w, limit)
+		}
+	}
+}
+
+func TestAStoreThatStaysLockedFailsWithinTheLimit(t *testing.T) {
+	dir := t.TempDir()
+	defer testkit.LockSQLite(t, filepath.Join(dir, "meta.db"))()
+	start := time.Now()
+	_, err := NewSegmentedStore(dir)
+	if err == nil || !strings.Contains(err.Error(), "another process keeps the store locked") {
+		t.Errorf("error = %v, want one that names the lock", err)
+	}
+	if took := time.Since(start); took > 2*lockWait {
+		t.Errorf("the open took %s, limit %s", took, lockWait)
 	}
 }
 

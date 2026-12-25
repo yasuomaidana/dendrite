@@ -2,6 +2,7 @@ package opstools_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,7 +28,7 @@ func useStore(t *testing.T, dir string) *segmented.SegmentedStore {
 	old := opstools.DefaultMCPStore
 	opstools.DefaultMCPStore = opstools.NewStoreSource(dir)
 	t.Cleanup(func() { opstools.DefaultMCPStore = old })
-	return testkit.Build(t, opstools.DefaultMCPStore.Store)
+	return testkit.Build(t, func() (*segmented.SegmentedStore, error) { return opstools.DefaultMCPStore.Store(context.Background()) })
 }
 
 // unopenableStore points the store tools at a directory that cannot be created, because its parent is a file, and
@@ -86,6 +87,58 @@ func TestAStoreSourceReportsAStoreItCannotOpen(t *testing.T) {
 	}
 	if _, err := opstools.DefaultMCPStore.UpdateCheckpointState(ctx, "c", segmented.StateStored); err == nil {
 		t.Error("UpdateCheckpointState: no error")
+	}
+}
+
+func TestALockedStoreDelaysItsCallersOnlyOnce(t *testing.T) {
+	dir := t.TempDir()
+	release := testkit.LockSQLite(t, filepath.Join(dir, "meta.db"))
+	defer release()
+	src := opstools.NewStoreSource(dir)
+
+	const callers = 4
+	errs := make(chan error, callers)
+	start := time.Now()
+	for range callers {
+		go func() {
+			_, err := src.Store(context.Background())
+			errs <- err
+		}()
+	}
+
+	// A caller with less time than the open takes leaves at its own deadline, although the others still wait.
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if _, err := src.Store(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("the caller with a deadline got %v", err)
+	}
+	if took := time.Since(start); took > 2*time.Second {
+		t.Errorf("the caller with a deadline of 100ms waited %s", took)
+	}
+
+	for range callers {
+		if err := <-errs; err == nil || !strings.Contains(err.Error(), "another process keeps the store locked") {
+			t.Errorf("error = %v, want one that names the lock", err)
+		}
+	}
+	if took := time.Since(start); took > 10*time.Second { // one open gives up after 5 s
+		t.Errorf("%d callers waited %s: each repeated the open", callers, took)
+	}
+
+	release()
+	if _, err := src.Store(context.Background()); err != nil {
+		t.Errorf("after the lock was released: %v", err)
+	}
+}
+
+func TestAnOpenStoreIsReturnedEvenWhenTheCallerIsOutOfTime(t *testing.T) {
+	st := useStore(t, t.TempDir())
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for range 50 { // a random choice between both would fail here
+		if got, err := opstools.DefaultMCPStore.Store(ctx); err != nil || got != st {
+			t.Fatalf("Store = %p, %v; want %p", got, err, st)
+		}
 	}
 }
 
