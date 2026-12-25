@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -75,15 +74,13 @@ func TestCheckNamesTheTokenOrPropAndBothValues(t *testing.T) {
 		dtcg("color.primary", "color", "#3366FF")+","+dtcg("radius.md", "borderRadius", "8")+","+dtcg("space.sm", "spacing", "{radius.md} * 2"),
 		variant("1", "Button", "variant", "primary"), variant("2", "Button", "variant", "ghost"),
 		variant("3", "Button", "size", "small"), variant("4", "Button", "State", "Hover"), variant("5", "Button", "State", "Default")))
-	want := []Difference{
-		{Kind: "prop", Name: "Button.size", Design: "small", Code: "no such prop: it has label, variant (src/Button.svelte)"},
-		{Kind: "token", Name: "color.primary", Design: "#3366FF", Code: "#ff0000 (src/app.css)"},
-		{Kind: "token", Name: "space.sm", Design: "{radius.md} * 2 -> 8 * 2", Code: "not defined"},
+	if rep.Incomplete || len(rep.Notes) != 0 {
+		t.Errorf("report = %+v", rep)
 	}
-	if !reflect.DeepEqual(rep.Differences, want) || rep.Incomplete || len(rep.Notes) != 0 {
-		t.Fatalf("report = %+v", rep)
-	}
-	testkit.Equal(t, "line", rep.Differences[1].String(), "token color.primary: design #3366FF, code #ff0000 (src/app.css)")
+	testkit.Equal(t, "summary", rep.Summary(), "The Penpot design and the code differ in 3 place(s):\n"+
+		"- prop Button.size: design small, code no such prop: it has label, variant (src/Button.svelte)\n"+
+		"- token color.primary: design #3366FF, code #ff0000 (src/app.css)\n"+
+		"- token space.sm: design {radius.md} * 2 -> 8 * 2, code not defined")
 }
 
 func TestCheckAcceptsTheSameValueInAnotherNotation(t *testing.T) {

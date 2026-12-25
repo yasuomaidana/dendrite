@@ -10,40 +10,39 @@ import (
 // tokens compares every linked token with the custom property of its name. When the code defines none of them it
 // keeps its tokens elsewhere or under other names, which is a note and not a list of missing tokens.
 func (c *comparison) tokens(wanted []*linked) {
-	var missing, unclear []string
-	compared := 0
+	found := map[verdict][]string{}
 	for _, in := range wanted {
 		for _, name := range in.tokens {
-			defs := in.file.Definitions(name)
-			if len(defs) == 0 { // it comes from a shared library, which is not read
-				continue
+			if defs := in.file.Definitions(name); len(defs) > 0 { // a shared library is not read
+				v := c.token(name, defs)
+				found[v] = append(found[v], name)
 			}
-			key, shown := "token "+name, designText(defs)
-			coded := c.src.props[nameKey(name)]
-			switch c.src.judge(defs, coded) {
-			case same:
-				c.add(key, shown, shown)
-			case differs:
-				c.add(key, shown, codeText(coded))
-			case absent:
-				missing = append(missing, key)
-				c.design[key] = shown
-				continue
-			case unknown:
-				unclear = append(unclear, design.OneLine(name))
-			}
-			compared++
 		}
 	}
-	if len(missing) > 0 && compared == 0 {
-		for _, key := range missing {
-			delete(c.design, key)
+	if missing := found[absent]; len(missing) > 0 && len(found) == 1 {
+		for _, name := range missing {
+			delete(c.design, "token "+name)
 		}
 		c.rep.Notes = append(c.rep.Notes, "tokens not compared: the code defines none of the design's tokens as a CSS custom property (color.primary is --color-primary)")
 	}
-	if len(unclear) > 0 {
-		c.rep.Notes = append(c.rep.Notes, "tokens whose values cannot be compared: "+strings.Join(unclear, ", "))
+	if unclear := found[unknown]; len(unclear) > 0 {
+		c.rep.Notes = append(c.rep.Notes, "tokens whose values cannot be compared: "+design.OneLine(strings.Join(unclear, ", ")))
 	}
+}
+
+// token compares one token and records the pair, unless its values cannot be compared.
+func (c *comparison) token(name string, defs []design.Token) verdict {
+	key, shown, coded := "token "+name, designText(defs), c.src.props[nameKey(name)]
+	v := c.src.judge(defs, coded)
+	switch v {
+	case same:
+		c.add(key, shown, shown)
+	case differs:
+		c.add(key, shown, codeText(coded))
+	case absent:
+		c.design[key] = shown
+	}
+	return v
 }
 
 type verdict int

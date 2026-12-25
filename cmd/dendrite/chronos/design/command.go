@@ -3,6 +3,7 @@ package design
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -12,8 +13,10 @@ import (
 	"Dendrite/cmd/dendrite/internal/planecli"
 	"Dendrite/pkg/personalcontext/canvas"
 	"Dendrite/pkg/ticketlock"
+	"Dendrite/pkg/ticketlock/driftcheck"
 	"Dendrite/pkg/tracker/plane"
 	penpotdesign "Dendrite/pkg/ui/penpot/design"
+	"Dendrite/pkg/ui/penpot/drift"
 
 	"github.com/spf13/cobra"
 )
@@ -68,15 +71,27 @@ func newCheckCmd() *cobra.Command {
 }
 
 func check(ctx context.Context, l *ticketlock.Lifecycle, ref string, out io.Writer) error {
-	ticket, rep, err := l.CheckDrift(ctx, ref, ticketlock.DesignDrift)
-	switch {
-	case err != nil:
+	described, err := l.Describe(ctx, ref)
+	if err != nil {
 		return err
-	case cli.Globals.JSON:
-		return cli.WriteJSON(out, rep)
+	}
+	ticket := described.Ticket
+	rep := driftcheck.Linked(ctx, l.Dir, ticket)
+	if rep != nil {
+		err = driftcheck.Report(ctx, l, ticket, rep)
+	}
+	if cli.Globals.JSON {
+		return errors.Join(cli.WriteJSON(out, rep), err)
+	}
+	printReport(out, ticket, rep)
+	return err
+}
+
+func printReport(out io.Writer, ticket string, rep *drift.Report) {
+	switch {
 	case rep == nil:
 		fmt.Fprintf(out, "[i] %s links no Penpot design\n", ticket)
-		return nil
+		return
 	case len(rep.Differences) > 0:
 		fmt.Fprintf(out, "[!] %s\n", rep.Summary())
 	case rep.Incomplete:
@@ -87,7 +102,6 @@ func check(ctx context.Context, l *ticketlock.Lifecycle, ref string, out io.Writ
 	for _, n := range rep.Notes {
 		fmt.Fprintf(out, "    note: %s\n", n)
 	}
-	return nil
 }
 
 func link(ctx context.Context, l *ticketlock.Lifecycle, ref, url string, ac int, out io.Writer) error {

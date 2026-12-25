@@ -6,6 +6,7 @@ import (
 	"Dendrite/pkg/pullrequest"
 	"Dendrite/pkg/rag/ragtest"
 	"Dendrite/pkg/testkit"
+	"Dendrite/pkg/ui/penpot/drift"
 	"context"
 	"errors"
 	"fmt"
@@ -657,4 +658,61 @@ func TestAPullRequestThatCannotBeOpenedIsANoteThatSaysHow(t *testing.T) {
 
 func TestTheDefaultChecksProposeByPullRequest(t *testing.T) {
 	testkit.Equal(t, "propose", DefaultFinishChecks(t.TempDir()).Propose != nil, true)
+}
+
+func driftOf(code string) *drift.Report {
+	return &drift.Report{Differences: []drift.Difference{{Kind: "token", Name: "color.primary", Design: "#3366FF", Code: code}}}
+}
+
+func TestFinishIsBlockedByDriftOnlyWhenTheDirectiveIsOn(t *testing.T) {
+	unread := &drift.Report{Incomplete: true, Notes: []string{"Penpot design not read: refused"}}
+	for name, c := range map[string]struct {
+		rep   *drift.Report
+		gate  bool
+		state string
+		note  string
+	}{
+		"drift, gate off":         {driftOf("#000"), false, "Done", "differs from the Penpot design in 1 place(s)"},
+		"drift, gate on":          {driftOf("#000"), true, "Blocked", ""},
+		"no drift, gate on":       {&drift.Report{}, true, "Done", ""},
+		"Penpot is down, gate on": {unread, true, "Done", "design check: Penpot design not read: refused"},
+		"nothing linked, gate on": {nil, true, "Done", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newFinishRig(t, "To Do", twoCriteria)
+			r.checks.Drift = func(context.Context, string, string) *drift.Report { return c.rep }
+			r.checks.DriftGate = c.gate
+			res, err := r.finish()
+			if err != nil || res.State != c.state || !strings.Contains(strings.Join(res.Notes, "\n"), c.note) {
+				t.Fatalf("%+v, %v", res, err)
+			}
+			if c.state == "Blocked" && !strings.Contains(r.lastComment(), "token color.primary: design #3366FF, code #000") {
+				t.Errorf("the handoff must name the drift: %q", r.lastComment())
+			}
+		})
+	}
+}
+
+func TestFinishGoesOnWhenTheDriftCannotBeReported(t *testing.T) {
+	r := newFinishRig(t, "To Do", twoCriteria)
+	r.checks.Drift = func(context.Context, string, string) *drift.Report {
+		r.board.Fail("comments/", 0)
+		return driftOf("1")
+	}
+	var res FinishResult
+	if r.driftStage(context.Background(), r.checks, "DEN-377", &res); len(res.Notes) != 2 || !strings.Contains(res.Notes[0], "could not be reported") {
+		t.Errorf("notes = %q", res.Notes)
+	}
+}
+
+func TestDriftGateFollowsTheDirective(t *testing.T) {
+	for text, want := range map[string]bool{"": false, "[design]\ndrift_gate = true\n": true, "[design]\ndrift_gate = false\n": false, "{broken": false} {
+		dir := t.TempDir()
+		if text != "" {
+			fsutiltest.WriteFile(t, dir, directive.Path, text)
+		}
+		if checks := DefaultFinishChecks(dir); checks.DriftGate != want || checks.Drift == nil {
+			t.Errorf("%q: gate = %v", text, checks.DriftGate)
+		}
+	}
 }

@@ -38,6 +38,7 @@ func TestEncodeRoundTripsAndFormatsNumbers(t *testing.T) {
 	s.Loc.Exclude = []string{`a "quoted" glob`, "b/**"}
 	s.Complexity = Complexity{MaxCyclomatic: 8, MaxCognitive: 12, Exclude: []string{"gen/**"}}
 	s.Structure = Structure{MaxFilesPerDir: 9, MaxDirProductionLines: 2000, MaxPrefixGroup: 3, DocsFiles: []string{}, Exclude: []string{"vendor/**"}}
+	s.Design.DriftGate = true
 	text := string(Encode(s))
 	for _, want := range []string{
 		Header + "\n",
@@ -47,6 +48,7 @@ func TestEncodeRoundTripsAndFormatsNumbers(t *testing.T) {
 		"\n[complexity]\nmax_cyclomatic = 8\nmax_cognitive = 12\nexclude = [\"gen/**\"]\n",
 		"\n[structure]\nmax_files_per_dir = 9\nmax_dir_production_lines = 2000\nmax_prefix_group = 3\nrequire_docs = false\ndocs_files = []\nexclude = [\"vendor/**\"]\n",
 		"\n[done]\nauto_done = true\n",
+		"\n[design]\ndrift_gate = true\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("encoded text lacks %q:\n%s", want, text)
@@ -123,7 +125,7 @@ func TestApplyChangesOneSettingAndRefusesBadOnesUnchanged(t *testing.T) {
 	}{
 		{"coverage.min_percent", 95}, {"coverage.min_percent", 95.5}, {"loc.max_production_lines", 600.0},
 		{"loc.exclude", []string{"x/**"}}, {"loc.exclude", []any{"y/**", "z/**"}}, {"lint.strictness", " Standard "},
-		{"done.auto_done", false}, {"design.drift_gate", true}, {"duplication.include_tests", false},
+		{"done.auto_done", false}, {"duplication.include_tests", false},
 	} {
 		if err := s.Apply(c.key, c.value); err != nil {
 			t.Errorf("%s = %v: %v", c.key, c.value, err)

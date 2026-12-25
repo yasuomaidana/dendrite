@@ -8,6 +8,7 @@ import (
 	"Dendrite/pkg/pullrequest"
 	"Dendrite/pkg/quality/gate"
 	"Dendrite/pkg/rag"
+	"Dendrite/pkg/ticketlock/driftcheck"
 	"Dendrite/pkg/tracker"
 	"Dendrite/pkg/ui/penpot/drift"
 	"context"
@@ -173,6 +174,37 @@ func runGate(ctx context.Context, c FinishChecks, dir, ticket string) GateResult
 	return gate
 }
 
+// driftStage is the design check of a finish. It returns what blocks the ticket: nothing unless the project gates
+// on drift and there is some. What could not be read or reported is a note.
+func (l *Lifecycle) driftStage(ctx context.Context, c FinishChecks, ticket string, res *FinishResult) string {
+	if c.Drift == nil {
+		return ""
+	}
+	rep := c.Drift(ctx, l.Dir, ticket)
+	if rep == nil {
+		return ""
+	}
+	if err := driftcheck.Report(ctx, l, ticket, rep); err != nil {
+		res.Notes = append(res.Notes, "the design drift could not be reported: "+err.Error())
+	}
+	for _, n := range rep.Notes {
+		res.Notes = append(res.Notes, "design check: "+n)
+	}
+	summary := rep.Summary()
+	if summary == "" || c.DriftGate {
+		return summary
+	}
+	res.Notes = append(res.Notes, fmt.Sprintf("the code differs from the Penpot design in %d place(s); the drift comment lists them", len(rep.Differences)))
+	return ""
+}
+
+// driftGate says whether design drift blocks a finish: the `[design] drift_gate` directive, off when it is unset
+// or the directives cannot be read.
+func driftGate(dir string) bool {
+	set, err := directive.Load(dir)
+	return err == nil && set.Design.DriftGate
+}
+
 // reviewCriteria has the acceptance review judge the diff against each criterion of the ticket and records the
 // verdicts and notes in res. It reports whether a person has to verify: the ticket lists no criteria, the review
 // could not run, or it found no evidence for one.
@@ -297,7 +329,7 @@ const gateTimeout = 30 * time.Minute
 // and coverage run as the gate, the local model behind the LiteLLM gateway as the acceptance reviewer, the
 // branch's diff against the integration branch, and the project's `[done] auto_done` directive (on when unset).
 func DefaultFinishChecks(dir string) FinishChecks {
-	return FinishChecks{Gate: qualityGate, Drift: DesignDrift, DriftGate: driftGate(dir), Review: proofReviewer(dir).Review, Diff: branchDiff, Propose: pullrequest.PushAndOpen, AutoDone: AutoDone(dir), HumanReviewLabels: HumanReviewLabels(dir)}
+	return FinishChecks{Gate: qualityGate, Drift: driftcheck.Linked, DriftGate: driftGate(dir), Review: proofReviewer(dir).Review, Diff: branchDiff, Propose: pullrequest.PushAndOpen, AutoDone: AutoDone(dir), HumanReviewLabels: HumanReviewLabels(dir)}
 }
 
 // qualityGate is stage 1 of a finish: the project's tests, then the quality gates of its directives judged on what
