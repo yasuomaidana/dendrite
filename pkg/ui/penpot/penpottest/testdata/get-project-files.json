@@ -1,0 +1,20 @@
+[
+ {
+  "id": "f7dcf6aa-eeea-81a8-8009-259eab5c8062",
+  "name": "dendrite-scratch-hub",
+  "revn": 1,
+  "vern": 0,
+  "isShared": false,
+  "projectId": "f7dcf6aa-eeea-81a8-8009-25867ebdab1a",
+  "teamId": "00000000-0000-4000-8000-00000000000a"
+ },
+ {
+  "id": "f7dcf6aa-eeea-81a8-8009-25867ec1bf36",
+  "name": "dendrite-scratch",
+  "revn": 16,
+  "vern": 0,
+  "isShared": false,
+  "projectId": "f7dcf6aa-eeea-81a8-8009-25867ebdab1a",
+  "teamId": "00000000-0000-4000-8000-00000000000a"
+ }
+]

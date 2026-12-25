@@ -20,7 +20,7 @@ const (
 // liveJSON is the answer of a running Penpot to get-file for the dendrite-scratch file.
 func liveJSON(t *testing.T) []byte {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("testdata", "live-scratch.json"))
+	data, err := os.ReadFile(filepath.Join("..", "penpottest", "testdata", "get-file-"+liveFile+".json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,5 +187,22 @@ func TestAliasesThatMultiplyStayAsWritten(t *testing.T) {
 	}
 	if got := f.Definitions("t4")[0]; got.Resolved != strings.Repeat("1", 100) {
 		t.Errorf("t4 = %q", got.Resolved)
+	}
+}
+
+func TestFieldsOfACompositeValue(t *testing.T) {
+	for value, want := range map[string]map[string]string{
+		`{"fontFamily":["Inter","Arial"],"fontSize":"24","bold":true}`: {"fontFamily": "Inter, Arial", "fontSize": "24", "bold": "true"},
+		`{"blur":"2","color":"{color.shadow}"}`:                        {"blur": "2", "color": "{color.shadow}"},
+		`{"blur":"2"}, {"blur":"4"}`:                                   nil, // two shadows have no single set of fields
+		`{color.white}`:                                                nil,
+		`{radius.md} * 2`:                                              nil,
+		`#FFFFFF`:                                                      nil,
+		`null`:                                                         nil,
+		``:                                                             nil,
+	} {
+		if got := (Token{Value: value}).Fields(); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %v, want %v", value, got, want)
+		}
 	}
 }

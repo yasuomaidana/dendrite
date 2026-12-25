@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,11 +16,12 @@ import (
 	"Dendrite/pkg/testkit"
 	"Dendrite/pkg/tracker/plane"
 	"Dendrite/pkg/ui/penpot/drift"
+	"Dendrite/pkg/ui/penpot/penpottest"
 )
 
 func TestMain(m *testing.M) { clitest.Main(m) }
 
-const boardURL = "http://localhost:9000/#/workspace?file-id=f7dcf6aa-eeea-81a8-8009-25867ec1bf36&board-id=72969042-a33f-4fa6-8812-9d1168198c49"
+const boardURL = "http://localhost:9000/#/workspace?file-id=" + penpottest.Scratch + "&board-id=72969042-a33f-4fa6-8812-9d1168198c49"
 
 // boardWithTicket points the commands at a Plane board holding DEN-377 and at an empty state directory.
 func boardWithTicket(t *testing.T) *planetest.Board {
@@ -108,7 +107,7 @@ func TestLinkReportsWhatFails(t *testing.T) {
 func checked(t *testing.T, board *planetest.Board, dir, want string, comments int) {
 	t.Helper()
 	out, err := runDesign("check", "den-377", "--worktree", dir)
-	if err != nil || !strings.Contains(out, want) || strings.Contains(out, "secret-token") {
+	if err != nil || !strings.Contains(out, want) || strings.Contains(out, penpottest.Token) {
 		t.Errorf("err = %v, want %q:\n%s", err, want, out)
 	}
 	if got := board.Texts("DEN-377"); len(got) != comments {
@@ -118,12 +117,10 @@ func checked(t *testing.T, board *planetest.Board, dir, want string, comments in
 
 func TestCheckReportsTheDriftOnTheTicketOnce(t *testing.T) {
 	board := boardWithTicket(t)
-	data, err := os.ReadFile("../../../../pkg/ui/penpot/design/testdata/live-scratch.json")
-	testkit.Check(t, err)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(data) }))
+	srv := penpottest.Serve()
 	defer srv.Close()
 	t.Setenv("PENPOT_BACKEND_URL", srv.URL)
-	t.Setenv("PENPOT_ACCESS_TOKEN", "secret-token")
+	t.Setenv("PENPOT_ACCESS_TOKEN", penpottest.Token)
 	dir := t.TempDir()
 	testkit.GitInit(t, dir, "main")
 	style := func(primary, prop string) {

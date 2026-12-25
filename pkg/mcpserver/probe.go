@@ -1,6 +1,10 @@
 package mcpserver
 
-import "time"
+import (
+	"time"
+
+	"Dendrite/pkg/mcpserver/upstreams"
+)
 
 // DefaultProbeSpecs are the tools that only read: they never create, update or delete tickets,
 // files, indexes, services or remote state. Tools that write or reconfigure (for example
@@ -31,5 +35,7 @@ func DefaultProbeSpecs() []ProbeSpec {
 		{Tool: "dendrite_tokens_status"},
 		{Tool: "dendrite_analyze_status"},
 		{Tool: "dendrite_telemetry"},
+		{Tool: upstreams.StatusTool},
+		{Tool: "penpot_files", Args: map[string]any{"query": "dendrite"}, Timeout: 25 * time.Second},
 	}
 }

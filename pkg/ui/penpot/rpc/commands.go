@@ -57,6 +57,12 @@ func (c *Client) GetProjects(ctx context.Context, teamID string) ([]Project, err
 	return p, c.Call(ctx, "get-projects", map[string]any{"teamId": teamID}, &p)
 }
 
+// GetProjectFiles lists the files of a project, without their data.
+func (c *Client) GetProjectFiles(ctx context.Context, projectID string) ([]File, error) {
+	var f []File
+	return f, c.Call(ctx, "get-project-files", map[string]any{"projectId": projectID}, &f)
+}
+
 // GetFile reads one file, including its data.
 func (c *Client) GetFile(ctx context.Context, id string) (File, error) {
 	var f File

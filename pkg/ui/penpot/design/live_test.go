@@ -12,7 +12,7 @@ import (
 )
 
 // TestLiveFile reads the dendrite-scratch file from a running Penpot and compares it with the captured
-// testdata/live-scratch.json. It only reads. Run it with PENPOT_ACCESS_TOKEN set:
+// answer in ../penpottest/testdata. It only reads. Run it with PENPOT_ACCESS_TOKEN set:
 //
 //	go test -tags penpotlive -run TestLiveFile ./pkg/ui/penpot/design
 //

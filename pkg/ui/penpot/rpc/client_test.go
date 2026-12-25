@@ -55,6 +55,8 @@ var typedAnswers = map[string]string{
 	"get-projects": `[{"id":"p1","name":"UI","teamId":"t1"}]`,
 	"get-file":     `{"id":"f1","name":"Library","revn":7,"vern":2,"data":{"pages":[]}}`,
 	"update-file":  `{"revn":7,"lagged":[{"id":"c1","revn":8,"sessionId":"other","changes":[{"type":"mod-component","id":"b1"}]}]}`,
+
+	"get-project-files": `[{"id":"f1","name":"Library","revn":7,"vern":3}]`,
 }
 
 func TestReadCommandsDecodeTheirAnswers(t *testing.T) {
@@ -69,6 +71,14 @@ func TestReadCommandsDecodeTheirAnswers(t *testing.T) {
 	if projects, err := c.GetProjects(ctx, "t1"); err != nil || projects[0].TeamID != "t1" {
 		t.Fatalf("projects %+v %v", projects, err)
 	}
+}
+
+func TestFileCommandsDecodeTheirAnswers(t *testing.T) {
+	c, _ := newClient(t, typedAnswers, nil)
+	ctx := context.Background()
+	if files, err := c.GetProjectFiles(ctx, "p1"); err != nil || len(files) != 1 || files[0].Name != "Library" || files[0].Revn != 7 || files[0].Vern != 3 {
+		t.Fatalf("project files %+v %v", files, err)
+	}
 	file, err := c.GetFile(ctx, "f1")
 	testkit.Check(t, err)
 	testkit.Equal(t, "file", fmt.Sprintf("%s r%d v%d", file.Name, file.Revn, file.Vern), "Library r7 v2")
@@ -79,9 +89,13 @@ func TestCommandsSendCamelCaseParams(t *testing.T) {
 	ctx := context.Background()
 	_, _ = c.GetProfile(ctx)
 	_, _ = c.GetProjects(ctx, "t1")
+	_, _ = c.GetProjectFiles(ctx, "p1")
 	_, _ = c.GetFile(ctx, "f1")
 	if f.seen["get-projects"]["teamId"] != "t1" || f.seen["get-file"]["id"] != "f1" {
 		t.Errorf("params %v %v", f.seen["get-projects"], f.seen["get-file"])
+	}
+	if f.seen["get-project-files"]["projectId"] != "p1" {
+		t.Errorf("get-project-files body %v", f.seen["get-project-files"])
 	}
 	if got := f.seen["get-profile"]; got == nil || len(got) != 0 {
 		t.Errorf("a command without params sends an empty object, got %v", got)
@@ -138,7 +152,7 @@ func TestTransportAndDecodeErrors(t *testing.T) {
 	}
 	down, _ := New("http://127.0.0.1:1", secret, nil)
 	err := down.Call(context.Background(), "get-profile", nil, nil)
-	if err == nil || strings.Contains(err.Error(), secret) {
+	if !errors.Is(err, ErrUnreachable) || strings.Contains(err.Error(), secret) {
 		t.Fatalf("unreachable err = %v", err)
 	}
 }
