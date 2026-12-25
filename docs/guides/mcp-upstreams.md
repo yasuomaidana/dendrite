@@ -29,10 +29,10 @@ The MCP tool `dendrite_upstream_status` says for each upstream `disabled`, `ok: 
 ## What to expect
 
 - The server answers `initialize` at once. The list of tools waits until the upstreams have answered, for at most a minute. The first run of `playwright` downloads the package; on a slow network run `npx -y @playwright/mcp@<version> --version` once before.
-- A call may take two minutes, because the first start of a browser is slow.
+- The first browser call takes about a minute until the hub answers a question that Playwright asks its client (DMCP-46); later calls are fast. A call may take two minutes before it is given up.
 - Screenshots and traces go to `.dendrite/playwright/<working copy>`.
 - The Playwright server and its browser stop when the client closes stdin, on Ctrl-C, and when dendrite is terminated or its terminal closes. One that does not leave within 2 s is killed; on a machine so busy that this happens to Playwright, a helper process of its browser can stay for a minute or two before it ends by itself. After `kill -9` of dendrite nothing can stop them, except that `@playwright/mcp` leaves by itself when its stdin closes.
-- An upstream inherits the environment of dendrite, including the keys it loads from `.env`.
+- An upstream inherits the environment of dendrite, including the keys it loads from `.env` (DMCP-47 asks the hub for a way to choose).
 
 ## Check it for real
 

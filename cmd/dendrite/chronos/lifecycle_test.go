@@ -8,11 +8,11 @@ import (
 	"Dendrite/pkg/testkit"
 	"Dendrite/pkg/ticketlock"
 	"Dendrite/pkg/tracker/plane"
+	"Dendrite/pkg/ui/penpot/penpottest"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -278,15 +278,11 @@ func TestWorkNewClaimsTheTicketForTheNewCopy(t *testing.T) {
 // penpotWithLiveFile serves the file captured from a running Penpot and returns the link to its Button board.
 func penpotWithLiveFile(t *testing.T) (link string, srv *httptest.Server) {
 	t.Helper()
-	data, err := os.ReadFile("../../../pkg/ui/penpot/design/testdata/live-scratch.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(data) }))
+	srv = penpottest.Serve()
 	t.Cleanup(srv.Close)
 	t.Setenv("PENPOT_BACKEND_URL", srv.URL)
-	t.Setenv("PENPOT_ACCESS_TOKEN", "secret-token")
-	return "http://localhost:9000/#/workspace?file-id=f7dcf6aa-eeea-81a8-8009-25867ec1bf36&board-id=72969042-a33f-4fa6-8812-9d1168198c49", srv
+	t.Setenv("PENPOT_ACCESS_TOKEN", penpottest.Token)
+	return "http://localhost:9000/#/workspace?file-id=" + penpottest.Scratch + "&board-id=72969042-a33f-4fa6-8812-9d1168198c49", srv
 }
 
 func TestChronosContextShowsTheLinkedDesign(t *testing.T) {
@@ -317,7 +313,7 @@ func TestChronosContextShowsTheLinkedDesign(t *testing.T) {
 func assertDesignNote(t *testing.T, c *lifecycleCLI, want string) {
 	t.Helper()
 	out, err := c.run("context", "DEN-377")
-	if err != nil || strings.Count(out, "note: ") != 1 || !strings.Contains(out, want) || !strings.Contains(out, "- [AC-1] a button") || strings.Contains(out, "secret-token") {
+	if err != nil || strings.Count(out, "note: ") != 1 || !strings.Contains(out, want) || !strings.Contains(out, "- [AC-1] a button") || strings.Contains(out, penpottest.Token) {
 		t.Errorf("err = %v, want one note with %q:\n%s", err, want, out)
 	}
 }

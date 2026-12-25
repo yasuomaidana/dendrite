@@ -68,6 +68,11 @@ func TestReadCommandsDecodeTheirAnswers(t *testing.T) {
 	if projects, err := c.GetProjects(ctx, "t1"); err != nil || projects[0].TeamID != "t1" {
 		t.Fatalf("projects %+v %v", projects, err)
 	}
+}
+
+func TestFileCommandsDecodeTheirAnswers(t *testing.T) {
+	c, _ := newClient(t, typedAnswers, nil)
+	ctx := context.Background()
 	if files, err := c.GetProjectFiles(ctx, "p1"); err != nil || len(files) != 1 || files[0].Name != "Library" || files[0].Revn != 7 || files[0].Vern != 3 {
 		t.Fatalf("project files %+v %v", files, err)
 	}
