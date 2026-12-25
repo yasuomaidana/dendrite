@@ -235,3 +235,14 @@ func OneLine(s string) string {
 	}
 	return s
 }
+
+// NameKey makes the names of design and code comparable: color.on-primary, --color-on-primary and Color/OnPrimary are
+// one, and so are IconButton, icon-button and "Icon Button".
+func NameKey(name string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, name)
+}

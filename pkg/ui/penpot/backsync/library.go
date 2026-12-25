@@ -17,6 +17,7 @@ import (
 
 	"Dendrite/pkg/coreclient"
 	"Dendrite/pkg/rag"
+	"Dendrite/pkg/ui/penpot/design"
 )
 
 // component is one exported UI component of the code.
@@ -33,16 +34,6 @@ type library struct {
 	components map[string]component
 	ambiguous  []string
 	unclear    map[string]bool
-}
-
-// nameKey makes the names of code and design comparable: IconButton, icon-button and "Icon Button" are one.
-func nameKey(name string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			return unicode.ToLower(r)
-		}
-		return -1
-	}, name)
 }
 
 // componentFile is a file that may define components; tests and stories only use them.
@@ -155,7 +146,7 @@ func index(found []component) *library {
 	lib := &library{components: map[string]component{}, unclear: map[string]bool{}}
 	byKey := map[string][]component{}
 	for _, c := range found {
-		byKey[nameKey(c.Name)] = append(byKey[nameKey(c.Name)], c)
+		byKey[design.NameKey(c.Name)] = append(byKey[design.NameKey(c.Name)], c)
 	}
 	for _, key := range slices.Sorted(maps.Keys(byKey)) {
 		same := byKey[key]

@@ -36,7 +36,7 @@ func (c *comparison) tokens(wanted []*linked) {
 
 // token compares one token and records the pair, unless its values cannot be compared.
 func (c *comparison) token(name string, defs []design.Token) verdict {
-	key, shown, coded := "token "+name, designText(defs), c.src.props[nameKey(name)]
+	key, shown, coded := "token "+name, designText(defs), c.src.props[design.NameKey(name)]
 	v := c.src.judge(defs, coded)
 	switch v {
 	case same, partly:

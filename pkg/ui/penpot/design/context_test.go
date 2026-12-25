@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"Dendrite/pkg/testkit"
 	"Dendrite/pkg/ui/penpot/rpc"
 )
 
@@ -165,5 +166,18 @@ func TestUnavailableLinksAreANote(t *testing.T) {
 	c := Unavailable(errors.New("broken\nstore"))
 	if out := text(c); c.Links == nil || !strings.Contains(out, "note: Penpot links not read: broken store\n") {
 		t.Errorf("%+v: %s", c, out)
+	}
+}
+
+func TestNameKeyIsTheSameInEveryNotation(t *testing.T) {
+	for want, names := range map[string][]string{
+		"coloronprimary": {"color.on-primary", "--color-on-primary", "Color/OnPrimary"},
+		"iconbutton2":    {"IconButton2", "icon-button-2", "Icon Button 2"},
+		"größe":          {"Größe", "GRÖßE"},
+		"":               {"", "--"},
+	} {
+		for _, name := range names {
+			testkit.Equal(t, name, NameKey(name), want)
+		}
 	}
 }

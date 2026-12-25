@@ -47,7 +47,7 @@ type edit struct {
 // named are the components of the design whose name, without the path, has the key.
 func (d *document) named(key string) []design.Component {
 	return slices.DeleteFunc(slices.Clone(d.design.Components), func(c design.Component) bool {
-		return nameKey(c.Name[strings.LastIndex(c.Name, "/")+1:]) != key
+		return design.NameKey(c.Name[strings.LastIndex(c.Name, "/")+1:]) != key
 	})
 }
 

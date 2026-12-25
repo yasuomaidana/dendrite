@@ -1,6 +1,7 @@
 package backsync
 
 import (
+	"Dendrite/pkg/ui/penpot/design"
 	"context"
 	"os"
 	"path/filepath"
@@ -75,11 +76,11 @@ func exportOf(name string) *regexp.Regexp {
 func exportsByDefault(path, source, name string) bool {
 	stem := fileKey(path)
 	if strings.HasSuffix(path, ".svelte") {
-		return stem == nameKey(name)
+		return stem == design.NameKey(name)
 	}
 	uses := regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`)
 	return slices.ContainsFunc(defaultExport.FindAllStringSubmatch(source, -1), func(m []string) bool {
-		return !definition.MatchString(m[1]) && (stem == nameKey(name) || uses.MatchString(m[1]))
+		return !definition.MatchString(m[1]) && (stem == design.NameKey(name) || uses.MatchString(m[1]))
 	})
 }
 
@@ -89,5 +90,5 @@ func fileKey(path string) string {
 	if stem == "index" {
 		stem = filepath.Base(filepath.Dir(path))
 	}
-	return nameKey(stem)
+	return design.NameKey(stem)
 }

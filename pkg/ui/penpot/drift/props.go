@@ -27,7 +27,7 @@ func (c *comparison) components(wanted []*linked) {
 				continue
 			}
 			name := comp.Name[strings.LastIndex(comp.Name, "/")+1:]
-			files := c.src.files[nameKey(name)]
+			files := c.src.files[design.NameKey(name)]
 			if len(files) == 0 {
 				without = append(without, design.OneLine(comp.Name))
 				continue
@@ -76,7 +76,7 @@ func (c *comparison) component(comp design.Component, files []string) (hidden []
 }
 
 func hasName(names []string, want string) bool {
-	return slices.ContainsFunc(names, func(n string) bool { return nameKey(n) == nameKey(want) })
+	return slices.ContainsFunc(names, func(n string) bool { return design.NameKey(n) == design.NameKey(want) })
 }
 
 func allIn(values, names []string) bool {

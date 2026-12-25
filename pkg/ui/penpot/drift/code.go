@@ -1,6 +1,7 @@
 package drift
 
 import (
+	"Dendrite/pkg/ui/penpot/design"
 	"context"
 	"errors"
 	"fmt"
@@ -10,7 +11,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"unicode"
 )
 
 // definition is one value the code gives a custom property.
@@ -19,22 +19,12 @@ type definition struct{ value, file string }
 // code is what the design is compared with.
 type code struct {
 	dir string
-	// props are the CSS custom properties by nameKey.
+	// props are the CSS custom properties by design.NameKey.
 	props map[string][]definition
-	// files are the Svelte and React files by the nameKey of the component they are named after.
+	// files are the Svelte and React files by the design.NameKey of the component they are named after.
 	files map[string][]string
 	// unread are the style files that could not be read.
 	unread []error
-}
-
-// nameKey makes names comparable across notations: color.on-primary, --color-on-primary and Color/OnPrimary are one.
-func nameKey(name string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			return unicode.ToLower(r)
-		}
-		return -1
-	}, name)
 }
 
 // sources are the files that hold custom properties or components.
@@ -68,7 +58,7 @@ func (c *code) addComponent(name string) {
 	if base == "index" {
 		base = filepath.Base(filepath.Dir(name))
 	}
-	c.files[nameKey(base)] = append(c.files[nameKey(base)], name)
+	c.files[design.NameKey(base)] = append(c.files[design.NameKey(base)], name)
 }
 
 var (
@@ -91,7 +81,7 @@ func (c *code) addStyles(name string) {
 	// One ; cannot both end a match and start the next, so each declaration gets a line of its own.
 	text := strings.ReplaceAll(cssComment.ReplaceAllString(string(data), ""), ";", ";\n")
 	for _, m := range property.FindAllStringSubmatch(text, -1) {
-		key := nameKey(m[1])
+		key := design.NameKey(m[1])
 		c.props[key] = append(c.props[key], definition{value: strings.TrimSpace(m[2]), file: name})
 	}
 }
@@ -106,7 +96,7 @@ func (c code) expand(value string, budget *int) []string {
 	if at == nil || *budget <= 0 {
 		return []string{value}
 	}
-	defs := c.props[nameKey(value[at[2]:at[3]])]
+	defs := c.props[design.NameKey(value[at[2]:at[3]])]
 	if len(defs) == 0 && at[4] >= 0 {
 		defs = []definition{{value: value[at[4]:at[5]]}}
 	}
