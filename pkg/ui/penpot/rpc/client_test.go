@@ -207,3 +207,11 @@ func TestAnAnswerOverTheLimitIsNamedAsSuch(t *testing.T) {
 		t.Errorf("too big: %v", err)
 	}
 }
+
+// A proxy or a debug build may repeat the request in its answer.
+func TestAnErrorThatRepeatsTheTokenIsRedacted(t *testing.T) {
+	c, _ := newClient(t, map[string]string{"get-teams": `{"type":"bad ` + secret + `","hint":"header Token ` + secret + ` refused"}`},
+		map[string]int{"get-teams": http.StatusBadRequest})
+	_, err := c.GetTeams(t.Context())
+	testkit.Equal(t, "error", err.Error(), "penpot rpc get-teams: HTTP 400 bad [token]: header Token [token] refused")
+}

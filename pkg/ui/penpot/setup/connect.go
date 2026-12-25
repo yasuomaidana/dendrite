@@ -20,8 +20,10 @@ const connectTimeout = 30 * time.Second
 // Fixes that more than one problem has.
 const (
 	fixConnect = "dendrite cortex design connect '<file-url>' (in Penpot, open the file and copy the address)"
-	fixToken   = "create a token in Penpot (Profile > Access tokens), then dendrite soma secrets set " + rpc.TokenEnv + " <token>"
 	fixService = "dendrite motor start penpot (or set " + rpc.BaseURLEnv + " to the Penpot you use)"
+	// fixToken keeps the token out of the shell's history. Where nobody can type, read fails and nothing is stored.
+	fixToken = "create a token in Penpot (Profile > Access tokens), run this and paste the token: " +
+		"read -rs T && dendrite soma secrets ensure --set " + rpc.TokenEnv + `="$T"`
 )
 
 // File is a Penpot file in numbers.

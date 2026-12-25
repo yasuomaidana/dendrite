@@ -3,8 +3,11 @@ package design
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"Dendrite/cmd/dendrite/internal/cli"
 	"Dendrite/cmd/dendrite/internal/clitest"
@@ -102,4 +105,30 @@ func TestOutsideARepositoryTheCurrentDirectoryIsTheProject(t *testing.T) {
 	out, err := run(t, "doctor")
 	testkit.Check(t, err)
 	testkit.Contains(t, out, "not a git repository", "git init && dendrite soma prepare")
+}
+
+// Automation reads the answer and the exit code, also when Penpot is stopped, silent or behind a proxy without it.
+func TestTheDoctorAnswersInTimeWhenPenpotDoesNot(t *testing.T) {
+	release := make(chan struct{})
+	silent := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	defer silent.Close()
+	defer close(release)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) }))
+	defer proxy.Close()
+	stopped := httptest.NewServer(nil)
+	stopped.Close()
+	project(t)
+	for name, url := range map[string]string{"stopped": stopped.URL, "silent": silent.URL, "502": proxy.URL} {
+		t.Setenv("PENPOT_BACKEND_URL", url)
+		start := time.Now()
+		out, err := run(t, "doctor", "--json")
+		if took := time.Since(start); took > checkTimeout+2*time.Second {
+			t.Errorf("%s: the doctor took %v", name, took)
+		}
+		testkit.Equal(t, name+": exit code", cli.ExitCodeFor(err), cli.ExitError)
+		var rep setup.Report
+		testkit.Check(t, json.Unmarshal([]byte(out), &rep))
+		testkit.Equal(t, name+": passes", rep.OK, false)
+		testkit.Equal(t, name+": service", rep.Checks[0].Status, setup.Failed)
+	}
 }

@@ -25,7 +25,7 @@ The connected file is the project's main design. To say which board a ticket is 
 | Check | Fails (`[✗]`, exit code 1) | Repair |
 |---|---|---|
 | `service` | Penpot does not answer | `dendrite motor start penpot`, or set `PENPOT_BACKEND_URL` |
-| `token` | `PENPOT_ACCESS_TOKEN` is empty or refused | `dendrite soma secrets set PENPOT_ACCESS_TOKEN <token>` |
+| `token` | `PENPOT_ACCESS_TOKEN` is empty or refused | `read -rs T && dendrite soma secrets ensure --set PENPOT_ACCESS_TOKEN="$T"`, then paste the token |
 | `file` | not connected, gone, or not readable for the token's owner | `dendrite cortex design connect '<file-url>'` |
 | `mcp tools` | the `penpot_files` tool cannot read the designs | `dendrite motor start penpot --verify-mcp` |
 | `hook` | `penpot.sync` is on and the post-merge hook is not installed, or `directives.toml` cannot be read | `dendrite soma prepare`, or correct the file |

@@ -1,8 +1,10 @@
 package canvas
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"Dendrite/pkg/testkit"
@@ -40,6 +42,7 @@ func TestTheConnectedFileIsNoTicket(t *testing.T) {
 	links := testkit.Build(t, func() ([]design.Link, error) { return ProjectLinks(t.TempDir()) })
 	testkit.Equal(t, "links of tickets", len(links), 0)
 	testkit.Equal(t, "listed relations", len(NewPenpotUIBridge(nil, "").ListTicketRelations()), 0)
+	testkit.Equal(t, "designs of a ticket without a link", len(linksOf(t, "DEN-1")), 0)
 
 	testkit.Check(t, NewPenpotUIBridge(nil, "").LinkFrame("DEN-1", linkTo(t, "")))
 	testkit.Equal(t, "the connection survives a ticket link", projectFile(t).FileID, fileID)
@@ -57,4 +60,42 @@ func TestADamagedStoreIsNotOverwritten(t *testing.T) {
 	}
 	data, _ := os.ReadFile(filepath.Clean(store))
 	testkit.Equal(t, "store", string(data), "{broken")
+}
+
+// Two sessions may connect, link boards and relate features at the same time. Each bridge stands for one process.
+func TestWritersAtTheSameTimeLoseNoLink(t *testing.T) {
+	relationsIn(t)
+	const writers = 12
+	stale := NewPenpotUIBridge(nil, "") // it loaded the store before anybody wrote
+	stale.SetStoragePath(defaultStorage())
+	errs := make(chan error, 3*writers)
+	var wg sync.WaitGroup
+	for i := range writers {
+		ticket := fmt.Sprintf("DEN-%d", i)
+		wg.Go(func() { errs <- ConnectProject(linkTo(t, "")) })
+		wg.Go(func() { errs <- NewPenpotUIBridge(nil, "").LinkFrame(ticket, linkTo(t, "")) })
+		wg.Go(func() {
+			errs <- stale.RelateTicketToFeature(t.Context(), TicketFeatureRelation{TicketID: "UI-1", FeatureName: "Button"})
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		testkit.Check(t, err)
+	}
+	testkit.Equal(t, "connected file", projectFile(t).FileID, fileID)
+	for i := range writers {
+		ticket := fmt.Sprintf("DEN-%d", i)
+		testkit.Equal(t, "links of "+ticket, len(linksOf(t, ticket)), 1)
+	}
+}
+
+func TestAStoreThatCannotBeLockedIsAnError(t *testing.T) {
+	store := relationsIn(t)
+	testkit.Check(t, os.Mkdir(store+".lock", 0o755))
+	err := ConnectProject(linkTo(t, ""))
+	if err == nil {
+		t.Fatal("connected without the lock")
+	}
+	testkit.Contains(t, err.Error(), "canvas_relations.json.lock")
 }

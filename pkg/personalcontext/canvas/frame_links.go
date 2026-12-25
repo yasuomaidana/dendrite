@@ -87,13 +87,15 @@ func (b *PenpotUIBridge) changeStore(change func()) error {
 	if b.storagePath == "" {
 		b.storagePath = defaultStorage()
 	}
-	relations, err := readRelations(b.storagePath)
-	if err != nil {
-		return err
-	}
-	b.relations = relations
-	change()
-	return b.writeLocked()
+	return b.alone(func() error {
+		relations, err := readRelations(b.storagePath)
+		if err != nil {
+			return err
+		}
+		b.relations = relations
+		change()
+		return b.writeLocked()
+	})
 }
 
 func (r *TicketFeatureRelation) addFrameLink(link design.Link) {

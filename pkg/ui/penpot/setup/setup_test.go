@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,6 +20,10 @@ import (
 )
 
 const fileURL = "http://localhost:9000/#/workspace?file-id=" + penpottest.Scratch
+
+// setToken stores the token without leaving it in the history of the shell. A read without a terminal fails, so
+// nothing is overwritten then.
+const setToken = `read -rs T && dendrite soma secrets ensure --set PENPOT_ACCESS_TOKEN="$T"`
 
 // scratch is an empty project beside a Penpot that answers, on a machine without any optional program.
 func scratch(t *testing.T) Options {
@@ -120,7 +125,7 @@ func TestConnectKeepsALinkItCannotCheck(t *testing.T) {
 	scratch(t)
 	t.Setenv(rpc.TokenEnv, "")
 	_, err := Connect(t.Context(), fileURL)
-	testkit.Contains(t, errText(err), "the link is stored, but", "dendrite soma secrets set PENPOT_ACCESS_TOKEN")
+	testkit.Contains(t, errText(err), "the link is stored, but", setToken)
 	testkit.Equal(t, "stored", testkit.Build(t, canvas.ProjectFile).FileID, penpottest.Scratch)
 }
 
@@ -152,9 +157,9 @@ func TestEachBrokenPrerequisiteIsNamedOnce(t *testing.T) {
 		"Penpot is down": {url: closedAddress(t), token: penpottest.Token, broken: "service", detail: "no answer",
 			fix: "dendrite motor start penpot", unchecked: []string{"token", "file", "mcp tools"}},
 		"no token": {broken: "token", detail: "PENPOT_ACCESS_TOKEN is empty",
-			fix: "dendrite soma secrets set PENPOT_ACCESS_TOKEN <token>", unchecked: []string{"file", "mcp tools"}},
+			fix: setToken, unchecked: []string{"file", "mcp tools"}},
 		"a refused token": {token: "wrong-token", broken: "token", detail: "refused",
-			fix: "dendrite soma secrets set PENPOT_ACCESS_TOKEN <token>", unchecked: []string{"file", "mcp tools"}},
+			fix: setToken, unchecked: []string{"file", "mcp tools"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			o := connected(t)
@@ -303,4 +308,36 @@ func TestTheReportReadsAsText(t *testing.T) {
 	}, Limits: []string{"no SVG"}}.WriteText(&out)
 	testkit.Equal(t, "report", out.String(), "[✓] service: Penpot answers\n[!] hook: not installed\n    fix: dendrite soma prepare\n"+
 		"[✗] token: refused\n    fix: a new one\n\nKnown limits:\n  - no SVG\n")
+}
+
+// The link may name any host, also one that wants the token. Only the Penpot of the environment gets it.
+func TestTheHostOfTheLinkIsNeverContacted(t *testing.T) {
+	scratch(t)
+	var asked atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { asked.Add(1) }))
+	defer other.Close()
+	_, err := Connect(t.Context(), other.URL+"/#/workspace?file-id="+penpottest.Unknown)
+	testkit.Contains(t, errText(err), "there is no file with this id", "for a file on another Penpot set PENPOT_BACKEND_URL")
+	testkit.Build(t, func() (*File, error) {
+		return Connect(t.Context(), other.URL+"/#/workspace?file-id="+penpottest.Scratch)
+	})
+	testkit.Equal(t, "requests to the host of the link", asked.Load(), int32(0))
+}
+
+func TestATokenThatPenpotRepeatsIsNotShown(t *testing.T) {
+	o := connected(t)
+	echo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"type":"internal","hint":"request had ` + r.Header.Get("Authorization") + `"}`))
+	}))
+	defer echo.Close()
+	t.Setenv(rpc.BaseURLEnv, echo.URL)
+	_, err := Connect(t.Context(), fileURL)
+	testkit.Contains(t, errText(err), "request had Token [token]")
+	testkit.NotContains(t, errText(err), penpottest.Token)
+	var out strings.Builder
+	rep := Doctor(t.Context(), o)
+	rep.WriteText(&out)
+	testkit.Contains(t, out.String(), "[✗] token:", "[token]")
+	testkit.NotContains(t, out.String(), penpottest.Token)
 }

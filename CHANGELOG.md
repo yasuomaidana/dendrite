@@ -20,6 +20,9 @@ All notable changes to Dendrite are listed here. The format follows [Keep a Chan
 
 ### Fixed
 
+- **Design links survive writers at the same time (DEN-1105):** `cortex design connect`, `chronos design link` and the canvas commands change `.dendrite/canvas_relations.json` under a lock and replace it in one step. Before, two of them at once could lose a link.
+- **The Penpot client takes the token out of Penpot's own error text (DEN-1105):** an answer that repeated the request was printed with the token.
+- **How to store the Penpot token (DEN-1105):** the guide named `soma secrets set`, which does not exist. It now gives `read -rs T && dendrite soma secrets ensure --set PENPOT_ACCESS_TOKEN="$T"`, which also keeps the token out of the shell's history.
 - **`motor start penpot --verify-mcp` checks Penpot (DEN-1104):** it parsed a local Svelte file and always passed. It now reads the designs through the `penpot_*` tools, waits up to 90 s for a Penpot that is starting, and fails when Penpot does not answer or refuses the token.
 - **The Penpot RPC client reads files (DEN-1104):** `rpc.Client.GetFile` failed on every real file, because Penpot's `vern` is a number and was read as text.
 - **`work gc` no longer deletes the only copy of unmerged commits (DEN-978):** a branch whose upstream was deleted counted as finished, so `work gc`, `work done` and the automatic cleanup of `session resume`/`checkpoint` could delete commits that were never merged or pushed. Such a branch is now removed only when its work is merged or another remote branch still holds it; otherwise it is kept and reported.
