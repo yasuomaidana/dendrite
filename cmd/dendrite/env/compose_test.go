@@ -3,6 +3,9 @@ package env
 import (
 	"Dendrite/cmd/dendrite/internal/cli"
 	"Dendrite/pkg/node/migrate"
+	"Dendrite/pkg/testkit"
+	"Dendrite/pkg/ui/penpot/penpottest"
+	"Dendrite/pkg/ui/penpot/rpc"
 	"context"
 	"errors"
 	"io"
@@ -10,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func useCompose(t *testing.T, err error) *[]string {
@@ -77,5 +81,34 @@ func TestMotor_StartAndComposeFailures(t *testing.T) {
 	}
 	if _, code := cliOutput(t, "motor", "stop", "plane"); code != cli.ExitError {
 		t.Fatalf("stop failure: exit %d", code)
+	}
+}
+
+func TestMotor_VerifyMCPFailsWhenPenpotOrTheTokenIsBroken(t *testing.T) {
+	useCompose(t, nil)
+	t.Chdir(t.TempDir())
+	prev := penpotWait
+	penpotWait = 100 * time.Millisecond
+	t.Cleanup(func() { penpotWait = prev })
+	recorded := penpottest.Serve()
+	defer recorded.Close()
+	for name, tc := range map[string]struct {
+		url, token string
+		code       int
+		want       string
+	}{
+		"works":       {recorded.URL, penpottest.Token, cli.ExitOK, "read 2 designs"},
+		"wrong token": {recorded.URL, "wrong-token", cli.ExitError, "refused the access token"},
+		"no token":    {recorded.URL, "", cli.ExitError, "penpot is not configured"},
+		"down":        {"http://127.0.0.1:1", penpottest.Token, cli.ExitError, "penpot is unreachable"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(rpc.BaseURLEnv, tc.url)
+			t.Setenv(rpc.TokenEnv, tc.token)
+			out, code := cliOutput(t, "motor", "start", "penpot", "--verify-mcp")
+			testkit.Equal(t, "exit code", code, tc.code)
+			testkit.Contains(t, out, tc.want)
+			testkit.NotContains(t, out, "wrong-token")
+		})
 	}
 }

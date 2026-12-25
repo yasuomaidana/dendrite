@@ -48,4 +48,25 @@ Design:
 
 Without a link Penpot is not called. When Penpot is down or the token is missing, the context prints as usual with one `note:` line. The types are in `docs/specs/penpot/README.md`.
 
-The reader is checked against a running Penpot with `go test -tags penpotlive -run TestLiveFile ./pkg/ui/penpot/design`. It reads the file `dendrite-scratch` and compares it with the captured `testdata/live-scratch.json`; `PENPOT_LIVE_FILE=<file id>` reads another file and only checks that it parses.
+The reader is checked against a running Penpot with `go test -tags penpotlive -run TestLiveFile ./pkg/ui/penpot/design`. It reads the file `dendrite-scratch` and compares it with the captured answer in `pkg/ui/penpot/penpottest/testdata`; `PENPOT_LIVE_FILE=<file id>` reads another file and only checks that it parses.
+
+## Read designs as an agent
+
+`dendrite inter serve` lists the hub's read-only `penpot_*` tools (see [mcp-upstreams.md](mcp-upstreams.md) for the browser and canvas tools). They read every design the token's owner can read. Reference pages are in `docs/mcp/`.
+
+| Tool | Gives |
+|---|---|
+| `penpot_files` | the designs, with project and team |
+| `penpot_pages`, `penpot_frames`, `penpot_frame` | pages, boards, and one board's layout, text and applied tokens |
+| `penpot_tokens`, `penpot_tokens_css` | the design tokens, as data or as CSS custom properties |
+| `penpot_components` | components with their variants |
+| `penpot_export_svg` | always an error: Penpot's exporter takes a signed-in session and refuses access tokens |
+
+Without a token or without Penpot the server starts as usual, and a call says what is missing. To check the whole way:
+
+```bash
+dendrite motor start penpot --verify-mcp            # exit code 1 when Penpot does not answer or refuses the token
+dendrite inter call penpot_files '{"query":"library"}'
+```
+
+CI runs the tools on recorded answers. To run them on your Penpot, through a freshly built binary, export `PENPOT_ACCESS_TOKEN` and run `go test -count=1 -tags penpotlive -run TestLivePenpot ./cmd/dendrite`. It reads the designs `dendrite-scratch` and `dendrite-scratch-hub`, writes nothing, and fails when Penpot or the token is missing.

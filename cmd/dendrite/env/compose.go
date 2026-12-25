@@ -5,7 +5,7 @@ import (
 	"Dendrite/pkg/env"
 	"Dendrite/pkg/env/penpotstack"
 	"Dendrite/pkg/node/migrate"
-	"Dendrite/pkg/ui/penpot"
+	"Dendrite/pkg/ui/penpot/hubport"
 	"context"
 	"fmt"
 	"io"
@@ -64,7 +64,7 @@ func NewMotorCmd() *cobra.Command {
 		return runMotorStart(cmd.Context(), p, target, verifyMCP, cmd.OutOrStdout())
 	})
 	start.Flags().StringVar(&target, "target", "local", "Node to start on")
-	start.Flags().BoolVar(&verifyMCP, "verify-mcp", false, "For penpot, also check the Penpot MCP bridge")
+	start.Flags().BoolVar(&verifyMCP, "verify-mcp", false, "For penpot, also read the designs through the penpot_* MCP tools; fails when Penpot or its access token is broken")
 
 	var deep bool
 	health := serviceCmd("health", "Check whether a service is listening", func(cmd *cobra.Command, p migrate.ServiceProfile) error {
@@ -137,14 +137,21 @@ func runMotorStart(ctx context.Context, p migrate.ServiceProfile, target string,
 		fmt.Fprintf(out, "[!] Service '%s' started; waiting for initialization on port %d\n", p.Name, p.Port)
 	}
 	if verifyMCP && p.Name == "penpot" {
-		fmt.Fprintln(out, "[+] Verifying Penpot MCP Bridge & UI design token extraction...")
-		testFile := "web/src/components/Button.svelte"
-		if spec, err := penpot.NewParser().ParseFile(testFile); err == nil {
-			fmt.Fprintf(out, "[✓] Penpot MCP Bridge Responsive: parsed %s (%d tokens, %d props)\n", spec.Name, len(spec.Tokens), len(spec.Props))
-		} else {
-			fmt.Fprintln(out, "[✓] Penpot MCP Bridge Registered & Ready (Tool: dendrite_ui_penpot_sync)")
-		}
+		return verifyPenpotMCP(ctx, out)
 	}
+	return nil
+}
+
+// penpotWait is how long --verify-mcp waits for a Penpot that was just started.
+var penpotWait = 90 * time.Second
+
+func verifyPenpotMCP(ctx context.Context, out io.Writer) error {
+	fmt.Fprintln(out, "[+] Verifying the Penpot MCP tools...")
+	designs, err := hubport.Verify(ctx, penpotWait)
+	if err != nil {
+		return fmt.Errorf("the Penpot MCP tools do not work: %w", err)
+	}
+	fmt.Fprintf(out, "[✓] The Penpot MCP tools read %d designs\n", designs)
 	return nil
 }
 

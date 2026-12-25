@@ -91,6 +91,20 @@ func valueText(v any) string {
 	return string(data)
 }
 
+// Fields are the parts of a composite value (a typography, or a single shadow), each written like a value of its
+// own; nil for a simple value.
+func (t Token) Fields() map[string]string {
+	var object map[string]any
+	if json.Unmarshal([]byte(t.Value), &object) != nil || object == nil {
+		return nil
+	}
+	fields := make(map[string]string, len(object))
+	for name, v := range object {
+		fields[name] = valueText(v)
+	}
+	return fields
+}
+
 var alias = regexp.MustCompile(`\{([^{}]+)\}`)
 
 const (

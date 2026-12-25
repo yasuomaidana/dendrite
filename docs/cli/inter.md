@@ -69,6 +69,7 @@ Aliases: `list`, `ls`
 ```bash
 dendrite inter serve
 dendrite inter serve --synapse web-api
+dendrite inter serve --upstream playwright
 dendrite inter tools
 dendrite inter call dendrite_ticket_smart_select '{}'
 ```

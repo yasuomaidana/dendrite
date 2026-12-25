@@ -39,7 +39,7 @@ func TestTheCatalogRegistersEveryToolPackageAndTheSynapsePeersTool(t *testing.T)
 			}
 		}
 	}
-	if !got["dendrite_synapse_peers"] || !got["dendrite_rag_retrieve"] || !got["dendrite_ticket_claim"] || !got["dendrite_pool_list"] {
+	if !got["dendrite_synapse_peers"] || !got["dendrite_rag_retrieve"] || !got["dendrite_ticket_claim"] || !got["dendrite_pool_list"] || !got["penpot_frame"] {
 		t.Errorf("the catalog lacks a core tool: %d tools", len(got))
 	}
 }

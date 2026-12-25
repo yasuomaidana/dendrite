@@ -22,11 +22,11 @@ type Project struct {
 }
 
 type File struct {
-	ID        string         `json:"id"`
-	Name      string         `json:"name"`
-	Revn      int            `json:"revn"`
-	VersionID string         `json:"vern,omitempty"`
-	Data      map[string]any `json:"data,omitempty"`
+	ID   string         `json:"id"`
+	Name string         `json:"name"`
+	Revn int            `json:"revn"`
+	Vern int            `json:"vern"`
+	Data map[string]any `json:"data,omitempty"`
 }
 
 // UpdateFileParams is the payload of update-file: Changes are Penpot change objects, applied on top of Revn.
@@ -53,6 +53,12 @@ func (c *Client) GetTeams(ctx context.Context) ([]Team, error) {
 func (c *Client) GetProjects(ctx context.Context, teamID string) ([]Project, error) {
 	var p []Project
 	return p, c.Call(ctx, "get-projects", map[string]any{"teamId": teamID}, &p)
+}
+
+// GetProjectFiles lists the files of a project, without their data.
+func (c *Client) GetProjectFiles(ctx context.Context, projectID string) ([]File, error) {
+	var f []File
+	return f, c.Call(ctx, "get-project-files", map[string]any{"projectId": projectID}, &f)
 }
 
 // GetFile reads one file, including its data.

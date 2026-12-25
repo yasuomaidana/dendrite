@@ -6,15 +6,18 @@ All notable changes to Dendrite are listed here. The format follows [Keep a Chan
 
 ### Added
 
+- **Penpot, Playwright and the interactive Penpot over MCP (DEN-1104):** `dendrite inter serve` lists the hub's eight read-only `penpot_*` tools in both profiles, over the new port `pkg/ui/penpot/hubport`. `penpot_export_svg` always answers that Penpot's exporter needs a signed-in session. `--upstream playwright,official_penpot` (or `DENDRITE_MCP_UPSTREAMS`) also connects to the pinned Playwright MCP server and to Penpot's own one; both are off by default, and the new tool `dendrite_upstream_status` says which are on and why one is down. The servers dendrite starts are stopped when the client closes stdin, on Ctrl-C, SIGTERM and SIGHUP. See [`docs/guides/mcp-upstreams.md`](docs/guides/mcp-upstreams.md) and [`docs/guides/penpot-access-token.md`](docs/guides/penpot-access-token.md).
 - **Penpot designs on tickets (DEN-1101):** `dendrite chronos design link <ticket> <frame-url> [--ac N]` attaches a Penpot board to a ticket, and `chronos context` and `dendrite_query_context` then show the design tokens (aliases resolved) and components the board uses. Penpot down or no token is a one-line note. `pkg/ui/penpot/design` reads a file into tokens, components with their variants, and boards; `docs/specs/penpot/README.md` fixes these types. The RPC client accepts answers up to 64 MB (it cut them at 8 MB) and names a larger one.
 - **Documentation-only pull requests skip the heavy steps:** the generated workflow adds a scope step after the checkout of every job that builds, and gates that job's later steps on it. `scripts/ci-scope.sh` (installed by `dendrite soma prepare`) answers `code=false` only for a pull request whose files are all Markdown or licence files and none was deleted or renamed; a push, a schedule, a manual run or any doubt answers `code=true`. Every job still starts and reports, so a required check is never left waiting, and the `release-refs` and `db-access` guard jobs always run in full. Comment-only source changes are not skipped, because doc comments are doctests.
 
 ### Changed
 
-- **dendrite-mcp-hub v0.3.0 (DEN-1121):** `pkg/mcpserver` no longer holds copies of the tool-result, JSON-schema, tool-registration and probe helpers; it re-exports the hub's, and `ApplyProfile` uses the hub's `FilterTools`. No tool, profile or command changes. The hub's new `penpot_*` and `playwright_*` tools are not served yet (DEN-1104).
+- **dendrite-mcp-hub v0.3.0 (DEN-1121):** `pkg/mcpserver` no longer holds copies of the tool-result, JSON-schema, tool-registration and probe helpers; it re-exports the hub's, and `ApplyProfile` uses the hub's `FilterTools`. No tool, profile or command changes.
 
 ### Fixed
 
+- **`motor start penpot --verify-mcp` checks Penpot (DEN-1104):** it parsed a local Svelte file and always passed. It now reads the designs through the `penpot_*` tools, waits up to 90 s for a Penpot that is starting, and fails when Penpot does not answer or refuses the token.
+- **The Penpot RPC client reads files (DEN-1104):** `rpc.Client.GetFile` failed on every real file, because Penpot's `vern` is a number and was read as text.
 - **`work gc` no longer deletes the only copy of unmerged commits (DEN-978):** a branch whose upstream was deleted counted as finished, so `work gc`, `work done` and the automatic cleanup of `session resume`/`checkpoint` could delete commits that were never merged or pushed. Such a branch is now removed only when its work is merged or another remote branch still holds it; otherwise it is kept and reported.
 
 ## [0.1.0] - 2026-11-26

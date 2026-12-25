@@ -50,8 +50,10 @@ var typedAnswers = map[string]string{
 	"get-profile":  `{"id":"u1","email":"dev@dendrite.ai","fullname":"Dev"}`,
 	"get-teams":    `[{"id":"t1","name":"Default"}]`,
 	"get-projects": `[{"id":"p1","name":"UI","teamId":"t1"}]`,
-	"get-file":     `{"id":"f1","name":"Library","revn":7,"data":{"pages":[]}}`,
+	"get-file":     `{"id":"f1","name":"Library","revn":7,"vern":0,"data":{"pages":[]}}`,
 	"update-file":  ``,
+
+	"get-project-files": `[{"id":"f1","name":"Library","revn":7,"vern":3}]`,
 }
 
 func TestReadCommandsDecodeTheirAnswers(t *testing.T) {
@@ -66,6 +68,9 @@ func TestReadCommandsDecodeTheirAnswers(t *testing.T) {
 	if projects, err := c.GetProjects(ctx, "t1"); err != nil || projects[0].TeamID != "t1" {
 		t.Fatalf("projects %+v %v", projects, err)
 	}
+	if files, err := c.GetProjectFiles(ctx, "p1"); err != nil || len(files) != 1 || files[0].Name != "Library" || files[0].Revn != 7 || files[0].Vern != 3 {
+		t.Fatalf("project files %+v %v", files, err)
+	}
 	if file, err := c.GetFile(ctx, "f1"); err != nil || file.Revn != 7 {
 		t.Fatalf("file %+v %v", file, err)
 	}
@@ -76,6 +81,7 @@ func TestCommandsSendCamelCaseParams(t *testing.T) {
 	ctx := context.Background()
 	_, _ = c.GetProfile(ctx)
 	_, _ = c.GetProjects(ctx, "t1")
+	_, _ = c.GetProjectFiles(ctx, "p1")
 	_, _ = c.GetFile(ctx, "f1")
 	changes := []map[string]any{{"type": "mod-obj"}}
 	if err := c.UpdateFile(ctx, UpdateFileParams{ID: "f1", SessionID: "s", Revn: 7, Changes: changes}); err != nil {
@@ -83,6 +89,9 @@ func TestCommandsSendCamelCaseParams(t *testing.T) {
 	}
 	if f.seen["get-projects"]["teamId"] != "t1" || f.seen["get-file"]["id"] != "f1" {
 		t.Errorf("params %v %v", f.seen["get-projects"], f.seen["get-file"])
+	}
+	if f.seen["get-project-files"]["projectId"] != "p1" {
+		t.Errorf("get-project-files body %v", f.seen["get-project-files"])
 	}
 	if got := f.seen["update-file"]; got["sessionId"] != "s" || got["revn"] != float64(7) {
 		t.Errorf("update-file body %v", got)
@@ -134,7 +143,7 @@ func TestTransportAndDecodeErrors(t *testing.T) {
 	}
 	down, _ := New("http://127.0.0.1:1", secret, nil)
 	err := down.Call(context.Background(), "get-profile", nil, nil)
-	if err == nil || strings.Contains(err.Error(), secret) {
+	if !errors.Is(err, ErrUnreachable) || strings.Contains(err.Error(), secret) {
 		t.Fatalf("unreachable err = %v", err)
 	}
 }

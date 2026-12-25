@@ -29,6 +29,9 @@ var maxBody int64 = 64 << 20
 // ErrNoToken means no access token is configured.
 var ErrNoToken = errors.New("penpot: " + TokenEnv + " is empty (create one in Penpot: Profile > Access tokens)")
 
+// ErrUnreachable means Penpot did not answer at all.
+var ErrUnreachable = errors.New("no answer")
+
 // Error is a Penpot RPC failure. It never carries the token.
 type Error struct {
 	Command string
@@ -89,7 +92,7 @@ func (c *Client) Call(ctx context.Context, command string, params, out any) erro
 	req.Header.Set("Accept", "application/json")
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("penpot rpc %s: %w", command, redact(err, c.token))
+		return fmt.Errorf("penpot rpc %s: %w: %w", command, ErrUnreachable, redact(err, c.token))
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))

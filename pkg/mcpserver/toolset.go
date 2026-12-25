@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	hub "github.com/yasuomaidana/dendrite-mcp-hub/pkg/mcpserver"
+
+	"Dendrite/pkg/mcpserver/upstreams"
 )
 
 // Profile selects how much of the control-plane tool surface an agent sees. Every tool listed
@@ -18,7 +20,7 @@ import (
 type Profile string
 
 const (
-	// ProfileCore exposes retrieval, the code graph, Plane ticket tools and the ticket lifecycle tools only.
+	// ProfileCore exposes retrieval, the code graph, Plane ticket tools, the ticket lifecycle tools and Penpot reads only.
 	ProfileCore Profile = "core"
 	// ProfileFull exposes every registered tool.
 	ProfileFull Profile = "full"
@@ -39,13 +41,15 @@ const ProfileEnv = "DENDRITE_MCP_PROFILE"
 //
 // CoreToolPrefixes and CoreToolNames are the control-plane tools in the core profile.
 // The REA tools are in the core set because the dendrite-rea skill sends every agent (AGY above all) to them,
-// and the server AGY registers runs the core profile.
+// and the server AGY registers runs the core profile. The penpot_* tools are there because a ticket links designs
+// (dendrite_query_context) and an agent has to read further than the ticket shows.
+// The tools of pkg/mcpserver/upstreams are not filtered: naming an upstream is asking for its tools.
 //
 // Synapse tools are served by the scoped synapse server (NewSynapseServer), which is always
 // confined to the relationship and is not filtered.
 var (
-	CoreToolPrefixes = []string{"dendrite_rag_", "dendrite_graph_", "dendrite_plane_", "dendrite_ticket_", ReaToolPrefix}
-	CoreToolNames    = map[string]bool{"dendrite_query_context": true, "dendrite_synapse_peers": true}
+	CoreToolPrefixes = []string{"dendrite_rag_", "dendrite_graph_", "dendrite_plane_", "dendrite_ticket_", ReaToolPrefix, "penpot_"}
+	CoreToolNames    = map[string]bool{"dendrite_query_context": true, "dendrite_synapse_peers": true, upstreams.StatusTool: true}
 )
 
 // ParseProfile validates a profile name; an empty name means defaultProfile.
