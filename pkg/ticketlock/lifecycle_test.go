@@ -379,21 +379,29 @@ func TestBoardParentReportsAParentPlaneNoLongerHas(t *testing.T) {
 	}
 }
 
+// keep writes the kept drift comment and returns the id under which it is found again.
+func keep(t *testing.T, s *session, id, mark string) string {
+	t.Helper()
+	testkit.Check(t, s.KeepComment(context.Background(), "DEN-377", id, "drift", mark, "text "+mark))
+	kept, got, err := s.KeptComment(context.Background(), "DEN-377", "drift")
+	testkit.Check(t, err)
+	testkit.Equal(t, "mark", got, mark)
+	return kept
+}
+
 func TestKeepCommentEditsTheOneItKeeps(t *testing.T) {
-	ctx := context.Background()
 	s := newSession(t, map[string]string{"DEN-377": "In Progress"})
-	id := ""
-	for _, mark := range []string{"0a", "0b"} {
-		testkit.Check(t, s.KeepComment(ctx, "DEN-377", id, "drift", mark, "text "+mark))
-		kept, got, err := s.KeptComment(ctx, "DEN-377", "drift")
-		if err != nil || kept == "" || (id != "" && kept != id) || got != mark {
-			t.Fatalf("kept %q with mark %q after %q (%v)", kept, got, mark, err)
-		}
-		id = kept
-	}
+	id := keep(t, s, "", "0a")
+	testkit.Equal(t, "id after an edit", keep(t, s, id, "0b"), id)
 	if texts := s.board.Texts("DEN-377"); len(texts) != 1 || !strings.HasPrefix(texts[0], "[dendrite:drift 0b] text 0b") {
 		t.Errorf("comments = %q", texts)
 	}
+}
+
+func TestKeepCommentSaysWhatFails(t *testing.T) {
+	ctx := context.Background()
+	s := newSession(t, map[string]string{"DEN-377": "In Progress"})
+	id := keep(t, s, "", "0a")
 	s.board.Fail("PATCH", 0)
 	if err := s.KeepComment(ctx, "DEN-377", id, "drift", "0c", "x"); err == nil || !strings.Contains(err.Error(), "update the drift comment of DEN-377") {
 		t.Errorf("a failed edit: %v", err)
