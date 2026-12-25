@@ -167,12 +167,7 @@ func (s *syncer) file(id string) error {
 	if err != nil {
 		return err
 	}
-	for _, key := range gone {
-		for _, group := range doc.named(key) {
-			edits = append(edits, doc.clear(group)...)
-		}
-		delete(next, key)
-	}
+	edits = append(edits, takeAway(doc, gone, next)...)
 	if s.opts.Write && len(edits) > 0 {
 		if err := w.write(s.ctx, doc, edits); err != nil {
 			return err
@@ -181,6 +176,17 @@ func (s *syncer) file(id string) error {
 	s.report(doc, edits)
 	s.done[id] = next
 	return nil
+}
+
+// takeAway lists the edits that clear the components that are gone, and strikes them from next.
+func takeAway(doc *document, gone []string, next map[string]shown) (edits []edit) {
+	for _, key := range gone {
+		for _, group := range doc.named(key) {
+			edits = append(edits, doc.clear(group)...)
+		}
+		delete(next, key)
+	}
+	return edits
 }
 
 // compare lists the edits for the changed components and signs the ones found in the design into next.
