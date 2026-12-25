@@ -10,15 +10,7 @@ import (
 	. "Dendrite/pkg/mcpserver"
 )
 
-var DefaultMCPStoreInspector = status.NewStoreInspector(DefaultMCPStore)
-
-var DefaultMCPStore, _ = segmented.NewSegmentedStore("")
-
 func registerStoreTools(s *Server, deps Dependencies) {
-	if DefaultMCPStore == nil {
-		return
-	}
-
 	// 38. dendrite_store_status
 	AddTool(s, "dendrite_store_status", "Query real-time storage status, segments count, and checkpoint states of the persistent segmented analysis store", PropsSchema(map[string]interface{}{
 		"project": TypedProp("string", "Optional project identifier filter"),
@@ -84,15 +76,15 @@ func registerStoreTools(s *Server, deps Dependencies) {
 
 // storeStatusHandler handles the dendrite_store_status tool.
 func storeStatusHandler() ToolHandler {
-	return func(ctx context.Context, args map[string]interface{}) (*CallToolResult, error) {
+	return withStore(func(ctx context.Context, st *segmented.SegmentedStore, args map[string]interface{}) (*CallToolResult, error) {
 		project, _ := args["project"].(string)
 
-		segs, err := DefaultMCPStore.QueryPartial(ctx, project)
+		segs, err := st.QueryPartial(ctx, project)
 		if err != nil {
 			return nil, fmt.Errorf("querying segments: %w", err)
 		}
 
-		cps, err := DefaultMCPStore.ListCheckpoints(ctx, project)
+		cps, err := st.ListCheckpoints(ctx, project)
 		if err != nil {
 			return nil, fmt.Errorf("listing checkpoints: %w", err)
 		}
@@ -123,12 +115,12 @@ func storeStatusHandler() ToolHandler {
 
 		data := IndentJSON(res)
 		return TextResult(string(data)), nil
-	}
+	})
 }
 
 // storeCommitChunkHandler handles the dendrite_store_commit_chunk tool.
 func storeCommitChunkHandler() ToolHandler {
-	return func(ctx context.Context, args map[string]interface{}) (*CallToolResult, error) {
+	return withStore(func(ctx context.Context, st *segmented.SegmentedStore, args map[string]interface{}) (*CallToolResult, error) {
 		project, _ := args["project"].(string)
 		chunkID, _ := args["chunk_id"].(string)
 		ident, _ := args["identifier"].(string)
@@ -153,57 +145,57 @@ func storeCommitChunkHandler() ToolHandler {
 			CreatedAt:  time.Now().UTC(),
 		}
 
-		cp, err := DefaultMCPStore.CommitChunk(ctx, project, chunkID, []segmented.Segment{seg}, map[string][]byte{hash: data}, isFinal)
+		cp, err := st.CommitChunk(ctx, project, chunkID, []segmented.Segment{seg}, map[string][]byte{hash: data}, isFinal)
 		if err != nil {
 			return ErrorResult("[-] Failed to commit chunk: %v", err), nil
 		}
 
 		dataRes := IndentJSON(cp)
 		return TextResult(string(dataRes)), nil
-	}
+	})
 }
 
 // storeQueryPartialHandler handles the dendrite_store_query_partial tool.
 func storeQueryPartialHandler() ToolHandler {
-	return func(ctx context.Context, args map[string]interface{}) (*CallToolResult, error) {
+	return withStore(func(ctx context.Context, st *segmented.SegmentedStore, args map[string]interface{}) (*CallToolResult, error) {
 		project, _ := args["project"].(string)
 
-		segs, err := DefaultMCPStore.QueryPartial(ctx, project)
+		segs, err := st.QueryPartial(ctx, project)
 		if err != nil {
 			return nil, fmt.Errorf("querying partial segments: %w", err)
 		}
 
 		data := IndentJSON(segs)
 		return TextResult(string(data)), nil
-	}
+	})
 }
 
 // storeInspectHandler handles the dendrite_store_inspect tool.
 func storeInspectHandler() ToolHandler {
-	return func(ctx context.Context, args map[string]interface{}) (*CallToolResult, error) {
+	return withStore(func(ctx context.Context, st *segmented.SegmentedStore, args map[string]interface{}) (*CallToolResult, error) {
 		storeID, _ := args["store_id"].(string)
-		details, err := DefaultMCPStoreInspector.InspectStoreDetails(ctx, storeID)
+		details, err := status.NewStoreInspector(st).InspectStoreDetails(ctx, storeID)
 		if err != nil {
 			return ErrorResult("[-] Inspect failed: %v", err), nil
 		}
 
 		data := IndentJSON(details)
 		return TextResult(string(data)), nil
-	}
+	})
 }
 
 // storeRmHandler handles the dendrite_store_rm tool.
 func storeRmHandler() ToolHandler {
-	return func(ctx context.Context, args map[string]interface{}) (*CallToolResult, error) {
+	return withStore(func(ctx context.Context, st *segmented.SegmentedStore, args map[string]interface{}) (*CallToolResult, error) {
 		storeID, _ := args["store_id"].(string)
 		force, _ := args["force"].(bool)
 
-		res, err := DefaultMCPStoreInspector.RemoveStore(ctx, storeID, force)
+		res, err := status.NewStoreInspector(st).RemoveStore(ctx, storeID, force)
 		if err != nil {
 			return ErrorResult("[-] Removal failed: %v", err), nil
 		}
 
 		data := IndentJSON(res)
 		return TextResult(string(data)), nil
-	}
+	})
 }

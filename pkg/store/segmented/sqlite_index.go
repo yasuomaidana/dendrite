@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS chunk_segments (
     PRIMARY KEY (chunk_id, segment_hash)
 );
 `
-	return idx.execSQL(schema)
+	return retryLocked(openAttempts, openPause, func() error { return idx.execSQL(schema) })
 }
 
 // SaveCheckpointTx saves a checkpoint and its associated segments within an atomic ACID transaction.
@@ -194,8 +194,32 @@ COMMIT;
 	return idx.execSQL(stmt)
 }
 
+const (
+	// busyTimeout is how long, in milliseconds, one sqlite3 call waits for a lock another process holds.
+	busyTimeout = "10000"
+	// openAttempts and openPause bound the retries of the schema step: sqlite does not apply the busy timeout to
+	// every lock taken while a new database changes to WAL mode.
+	openAttempts = 40
+	openPause    = 25 * time.Millisecond
+)
+
+// retryLocked runs fn until it succeeds, fails for a reason other than a lock, or has run attempts times.
+func retryLocked(attempts int, pause time.Duration, fn func() error) error {
+	err := fn()
+	for i := 1; i < attempts && err != nil && strings.Contains(err.Error(), "database is locked"); i++ {
+		time.Sleep(pause)
+		err = fn()
+	}
+	return err
+}
+
+// sqlite3 is a call of the sqlite3 command that waits for locks.
+func sqlite3(args ...string) *exec.Cmd {
+	return exec.Command("sqlite3", append([]string{"-cmd", ".timeout " + busyTimeout}, args...)...)
+}
+
 func (idx *SQLiteIndex) execSQL(sqlStmt string) error {
-	cmd := exec.Command("sqlite3", idx.dbPath, sqlStmt)
+	cmd := sqlite3(idx.dbPath, sqlStmt)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("sqlite error (%v): %s", err, string(output))
@@ -204,7 +228,7 @@ func (idx *SQLiteIndex) execSQL(sqlStmt string) error {
 }
 
 func (idx *SQLiteIndex) queryJSON(sqlQuery string) ([]map[string]interface{}, error) {
-	cmd := exec.Command("sqlite3", "-json", idx.dbPath, sqlQuery)
+	cmd := sqlite3("-json", idx.dbPath, sqlQuery)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return nil, fmt.Errorf("sqlite query error (%v): %s", err, string(output))
