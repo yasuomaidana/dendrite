@@ -22,8 +22,9 @@ type ComponentSpec struct {
 	FilePath   string            `json:"file_path"`
 	Framework  string            `json:"framework"` // svelte, react, vue, html, css
 	Props      []string          `json:"props"`
-	Tokens     map[string]string `json:"tokens"` // token category -> class/value
-	States     []string          `json:"states"` // hover, active, focus, disabled
+	OpenProps  bool              `json:"open_props,omitempty"` // the component may take props that Props does not list
+	Tokens     map[string]string `json:"tokens"`               // token category -> class/value
+	States     []string          `json:"states"`               // hover, active, focus, disabled
 	PenpotURL  string            `json:"penpot_url"`
 	LastSynced time.Time         `json:"last_synced"`
 }
@@ -89,29 +90,30 @@ func coreLang(ext string) string {
 	return ""
 }
 
-// propNames reads the props of a component with dendrite-core: sorted, unique, without `...rest` collectors.
-// Frameworks without a grammar (vue, html, css) have none.
-func propNames(ext, source string) ([]string, error) {
+// propNames reads the props of a component with dendrite-core: sorted, unique, without `...rest` collectors. open
+// says that there may be more of them. Frameworks without a grammar (vue, html, css) have none.
+func propNames(ext, source string) (names []string, open bool, err error) {
 	lang := coreLang(ext)
 	if lang == "" {
-		return nil, nil
+		return nil, false, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), propsTimeout)
 	defer cancel()
 	props, err := coreclient.ComponentProps(ctx, lang, source)
 	if err != nil {
-		return nil, fmt.Errorf("reading the props with dendrite-core: %w", err)
+		return nil, false, fmt.Errorf("reading the props with dendrite-core: %w", err)
 	}
+	open = hidesProps(lang, source) || len(props) == 0 && lang != "svelte"
 	seen := map[string]bool{}
-	var names []string
 	for _, p := range props {
+		open = open || p.Rest
 		if !p.Rest && !seen[p.Name] {
 			seen[p.Name] = true
 			names = append(names, p.Name)
 		}
 	}
 	sort.Strings(names)
-	return names, nil
+	return names, open, nil
 }
 
 // frameworkOf names the UI framework of a file by its extension; unknown extensions are plain html.
@@ -177,7 +179,7 @@ func (p *Parser) ParseFile(filePath string) (*ComponentSpec, error) {
 	}
 	content := string(data)
 	ext := strings.ToLower(filepath.Ext(filePath))
-	props, err := propNames(ext, content)
+	props, open, err := propNames(ext, content)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", filePath, err)
 	}
@@ -186,6 +188,7 @@ func (p *Parser) ParseFile(filePath string) (*ComponentSpec, error) {
 		FilePath:  filePath,
 		Framework: frameworkOf(ext),
 		Props:     props,
+		OpenProps: open,
 		Tokens:    designTokens(content),
 		States:    stateVariants(content),
 	}, nil

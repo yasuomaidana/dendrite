@@ -1,6 +1,7 @@
 package drift
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -13,10 +14,13 @@ import (
 // resting are the names designers give the look of a component in no particular state.
 var resting = []string{"default", "rest", "normal", "enabled", "idle", "none"}
 
+// interaction are the states a style sheet can draw without the component knowing.
+var interaction = []string{"hover", "focus", "focused", "focus-visible", "active", "pressed", "disabled"}
+
 // components compares the variant properties of every linked component with the props of the file named after it.
 // The code may have more props: a design shows only what changes the look.
 func (c *comparison) components(wanted []*linked) {
-	var without []string
+	var without, hidden []string
 	for _, in := range wanted {
 		for _, comp := range in.components {
 			if len(comp.Props) == 0 {
@@ -28,44 +32,53 @@ func (c *comparison) components(wanted []*linked) {
 				without = append(without, design.OneLine(comp.Name))
 				continue
 			}
-			c.component(comp, files)
+			hidden = append(hidden, c.component(comp, files)...)
 		}
 	}
 	if len(without) > 0 {
 		c.rep.Notes = append(c.rep.Notes, "components without a Svelte or React file of that name: "+strings.Join(without, ", "))
 	}
+	if len(hidden) > 0 {
+		c.rep.unread("props that may exist where the file does not show them (an imported type, ...rest, forwardRef, a state in a style sheet): %s", errors.New(strings.Join(hidden, ", ")))
+	}
 }
 
-// component compares one component with the props and states of all files that carry its name.
-func (c *comparison) component(comp design.Component, files []string) {
-	var props, states []string
+// component compares one component with the props and states of all files that carry its name. It returns the
+// properties that are missing there without proof that the code has none.
+func (c *comparison) component(comp design.Component, files []string) (hidden []string) {
+	var props, drawn []string
+	open := false
 	for _, f := range files {
 		spec, err := penpot.NewParser().ParseFile(filepath.Join(c.src.dir, f))
 		if err != nil {
 			c.rep.unread("%s", err)
-			return
+			return nil
 		}
-		props, states = append(props, spec.Props...), append(states, spec.States...)
+		props, drawn, open = append(props, spec.Props...), append(drawn, spec.States...), open || spec.OpenProps
 	}
 	has := "none"
 	if len(props) > 0 {
 		has = strings.Join(props, ", ")
 	}
+	drawn = slices.Concat(resting, drawn, props) // a state can be a prop of its own: disabled
 	for _, p := range comp.Props {
 		key, shown := fmt.Sprintf("prop %s.%s", comp.Name, p.Name), strings.Join(p.Values, "|")
-		if hasName(props, p.Name) || drawsStates(p.Values, states) {
+		switch {
+		case hasName(props, p.Name) || allIn(p.Values, drawn):
 			c.add(key, shown, shown)
-		} else {
+		case open || allIn(p.Values, slices.Concat(drawn, interaction)):
+			hidden = append(hidden, fmt.Sprintf("%s.%s (%s)", comp.Name, p.Name, strings.Join(files, ", ")))
+		default:
 			c.add(key, shown, fmt.Sprintf("no such prop: it has %s (%s)", has, strings.Join(files, ", ")))
 		}
 	}
+	return hidden
 }
 
 func hasName(names []string, want string) bool {
 	return slices.ContainsFunc(names, func(n string) bool { return nameKey(n) == nameKey(want) })
 }
 
-// drawsStates says whether a variant property only draws states the markup styles (hover:, focus:), which are no props.
-func drawsStates(values, states []string) bool {
-	return !slices.ContainsFunc(values, func(v string) bool { return !hasName(resting, v) && !hasName(states, v) })
+func allIn(values, names []string) bool {
+	return !slices.ContainsFunc(values, func(v string) bool { return !hasName(names, v) })
 }

@@ -40,12 +40,11 @@ type Report struct {
 	dir string // left out of the paths in notes
 }
 
-const (
-	// readTimeout bounds reading the designs of one ticket.
-	readTimeout = 10 * time.Second
-	// maxListed bounds the differences a summary lists.
-	maxListed = 40
-)
+// readTimeout bounds reading the designs of one ticket.
+var readTimeout = 10 * time.Second
+
+// maxListed bounds the differences a summary lists.
+const maxListed = 40
 
 // Check compares the designs the links point to with the code in dir. It is nil when nothing is linked, and
 // never fails: what could not be read is said in a note.

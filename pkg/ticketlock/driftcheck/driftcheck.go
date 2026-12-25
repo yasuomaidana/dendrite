@@ -43,7 +43,7 @@ func Report(ctx context.Context, b Board, ticket string, rep *drift.Report) erro
 		if id == "" || rep.Incomplete { // a design that was not read does not prove the drift is gone
 			return nil
 		}
-		body = "The Penpot design and the code agree again."
+		body = "No difference between the Penpot design and the code is found any more."
 	}
 	return b.KeepComment(ctx, ticket, id, kind, mark, body)
 }

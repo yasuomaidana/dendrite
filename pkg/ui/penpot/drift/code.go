@@ -74,7 +74,8 @@ func (c *code) addComponent(name string) {
 var (
 	cssComment = regexp.MustCompile(`(?s)/\*.*?\*/|(?m)^\s*//.*$`)
 	// property needs the ; or } that ends a declaration, so the selector .a--b:hover { is not one.
-	property = regexp.MustCompile(`(?:^|[\s;{])--([\w-]+)\s*:\s*([^;{}]+)[;}]`)
+	// A value may hold a Sass or Less interpolation: #{$primary}, @{primary}.
+	property = regexp.MustCompile(`(?:^|[\s;{])--([\w-]+)\s*:\s*((?:[#@]\{[^{}]*\}|[^;{}])+)[;}]`)
 	varRef   = regexp.MustCompile(`var\(\s*--([\w-]+)\s*(?:,([^()]*))?\)`)
 )
 

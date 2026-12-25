@@ -2,6 +2,7 @@ package drift
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"Dendrite/pkg/ui/penpot/design"
@@ -28,6 +29,9 @@ func (c *comparison) tokens(wanted []*linked) {
 	if unclear := found[unknown]; len(unclear) > 0 {
 		c.rep.Notes = append(c.rep.Notes, "tokens whose values cannot be compared: "+design.OneLine(strings.Join(unclear, ", ")))
 	}
+	if some := found[partly]; len(some) > 0 {
+		c.rep.Notes = append(c.rep.Notes, "tokens that agree in one definition and not in all (themes are not told apart): "+design.OneLine(strings.Join(some, ", ")))
+	}
 }
 
 // token compares one token and records the pair, unless its values cannot be compared.
@@ -35,7 +39,7 @@ func (c *comparison) token(name string, defs []design.Token) verdict {
 	key, shown, coded := "token "+name, designText(defs), c.src.props[nameKey(name)]
 	v := c.src.judge(defs, coded)
 	switch v {
-	case same:
+	case same, partly:
 		c.add(key, shown, shown)
 	case differs:
 		c.add(key, shown, codeText(coded))
@@ -48,35 +52,47 @@ func (c *comparison) token(name string, defs []design.Token) verdict {
 type verdict int
 
 const (
-	same verdict = iota
+	same   verdict = iota
+	partly         // some definitions agree and others do not, or cannot be compared
 	absent
 	differs
 	unknown
 )
 
-// judge says whether any definition in the design equals any definition in the code: a token has one for each
-// theme on both sides. One pair that cannot be compared is enough to leave the token open.
+// judge compares every definition in the design with every one in the code: a token has one for each theme on both
+// sides, and nothing says which belong together. So one pair that agrees is no drift, and a definition without a
+// partner is only told. A design value that cannot be compared leaves the token open.
 func (c code) judge(defs []design.Token, coded []definition) verdict {
+	var values []string
+	for _, d := range coded {
+		budget := maxExpansions
+		values = append(values, c.expand(d.value, &budget)...)
+	}
 	out := absent
+	partnered := map[string]bool{} // the values of the code that a definition in the design equals
+	alone := false                 // a definition in the design equals none in the code
 	for _, t := range defs {
 		if !comparable(t.Type, tokenValue(t), "") {
 			return unknown
 		}
-		for _, d := range coded {
-			budget := maxExpansions
-			for _, value := range c.expand(d.value, &budget) {
-				switch compare(t.Type, tokenValue(t), value) {
-				case same:
-					return same
-				case unknown:
-					out = unknown
-				default:
-					out = max(out, differs)
-				}
+		found := false
+		for _, value := range values {
+			v := compare(t.Type, tokenValue(t), value)
+			if v == same {
+				found, partnered[value] = true, true
+			} else {
+				out = max(out, v)
 			}
 		}
+		alone = alone || !found
 	}
-	return out
+	switch {
+	case len(partnered) == 0:
+		return out
+	case alone || slices.ContainsFunc(values, func(v string) bool { return !partnered[v] }):
+		return partly
+	}
+	return same
 }
 
 func tokenValue(t design.Token) string {

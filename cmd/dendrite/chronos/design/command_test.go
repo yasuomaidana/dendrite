@@ -17,6 +17,7 @@ import (
 	"Dendrite/pkg/planesvc/planetest"
 	"Dendrite/pkg/testkit"
 	"Dendrite/pkg/tracker/plane"
+	"Dendrite/pkg/ui/penpot/drift"
 )
 
 func TestMain(m *testing.M) { clitest.Main(m) }
@@ -135,7 +136,9 @@ func TestCheckReportsTheDriftOnTheTicketOnce(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	style("#3366ff", "variant")
-	checked(t, board, dir, "[✓] The design DEN-377 links and the code agree", 1) // the comment is the link
+	checked(t, board, dir, "[i] No difference found for DEN-377, but not everything could be compared\n    note: tokens whose values cannot be compared: Text/Body\n", 1) // the comment is the link
+	style("#3366ff; --color-primary: #99bbff", "variant")
+	checked(t, board, dir, "\n    note: tokens that agree in one definition and not in all (themes are not told apart): color.primary\n", 1)
 	style("#ff0000", "size")
 	for range 2 {
 		checked(t, board, dir, "- token color.primary: design #3366FF, code #ff0000 (app.css)", 2)
@@ -151,5 +154,16 @@ func TestCheckReportsTheDriftOnTheTicketOnce(t *testing.T) {
 	}
 	if _, err := runDesign("check", "DEN-999"); err == nil {
 		t.Error("an unknown ticket was checked")
+	}
+}
+
+func TestTheCheckSaysThatAllAgreesOnlyWithoutNotes(t *testing.T) {
+	for want, rep := range map[string]*drift.Report{
+		"[✓] The design DEN-377 links and the code agree\n":                                                        {},
+		"[i] No difference found for DEN-377, but not everything could be compared\n    note: one theme differs\n": {Notes: []string{"one theme differs"}},
+	} {
+		var out bytes.Buffer
+		printReport(&out, "DEN-377", rep)
+		testkit.Equal(t, "output", out.String(), want)
 	}
 }

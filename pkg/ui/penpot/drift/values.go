@@ -11,10 +11,11 @@ import (
 	"strings"
 )
 
-// comparable says whether two values of a token type can be judged at all. A brace is an alias that was not
-// replaced (an unknown one, or Token.resolved left out because it is too long) or an object such as a shadow.
+// comparable says whether two values of a token type can be judged at all. A brace in the design is an alias
+// that was not replaced (an unknown one, or Token.resolved left out because it is too long) or an object such as a
+// shadow; in the code it is a Sass or Less variable.
 func comparable(kind, designed, coded string) bool {
-	return kind != "typography" && !strings.Contains(designed, "{") && !strings.Contains(coded, "var(")
+	return kind != "typography" && !strings.Contains(designed+coded, "{") && !strings.Contains(coded, "var(")
 }
 
 // compare judges one design value against one code value, whatever notation each uses.

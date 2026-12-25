@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"Dendrite/pkg/testkit"
 	"Dendrite/pkg/ui/penpot/design"
@@ -101,7 +103,6 @@ func TestCheckAcceptsTheSameValueInAnotherNotation(t *testing.T) {
 		"var() in the code":            {"color", "#FFFFFF", "var(--color-white)"},
 		"var() with a fallback":        {"color", "#FFFFFF", "var(--color-white, #000)"},
 		"the fallback of var()":        {"color", "#FFFFFF", "var(--gone, #fff)"},
-		"one of the themes":            {"color", "#3366FF", "#99bbff; } .light { --t-x: #3366ff"},
 		"quoted font names":            {"fontFamilies", "Inter, Arial", `"Inter",Arial`},
 		"more fallback fonts":          {"fontFamilies", "Inter", `Inter, system-ui`},
 		"text that is not a number":    {"other", "Bold", "bold"},
@@ -142,6 +143,10 @@ func TestWhatCannotBeComparedIsANoteAndNotDrift(t *testing.T) {
 		"a shadow object":                {`"t.x":{"$type":"shadow","$value":[{"blur":"2"}]}`, "--t-x: 0 0 2px #000", "t.x"},
 		"a colour in another space":      {dtcg("t.x", "color", "#3366FF"), "--t-x: oklch(0.6 0.2 260)", "t.x"},
 		"an unknown var()":               {dtcg("t.x", "color", "#3366FF"), "--t-x: var(--gone)", "t.x"},
+		"one theme of the code differs":  {dtcg("t.x", "color", "#3366FF"), "--t-x: #3366ff; } .dark { --t-x: #99bbff", "agree in one definition and not in all"},
+		"one theme differs by var()":     {dtcg("t.x", "color", "#3366FF"), "--a: #3366ff; --t-x: var(--a); } .dark { --a: #99bbff", "agree in one definition and not in all"},
+		"one theme cannot be compared":   {dtcg("t.x", "color", "#3366FF"), "--t-x: #3366ff; } .dark { --t-x: oklch(0.6 0.2 260)", "agree in one definition and not in all"},
+		"a Sass variable":                {dtcg("t.x", "color", "#3366FF") + "," + dtcg("t.y", "spacing", "1"), "--t-y: 1; --t-x: #{$primary}", "cannot be compared: t.x"},
 		"a var() loop":                   {dtcg("t.x", "color", "#3366FF"), "--t-x: var(--t-x)", "t.x"},
 		"no token of the design in code": {dtcg("t.x", "color", "#3366FF"), "--other: 1", "none of the design's tokens"},
 	} {
@@ -152,6 +157,58 @@ func TestWhatCannotBeComparedIsANoteAndNotDrift(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Two sets define the token and none is active, so every definition of the design counts.
+func TestADefinitionOnlyTheDesignHasIsANote(t *testing.T) {
+	body := fmt.Sprintf(`{"id":%q,"name":"UI","revn":3,"data":{"tokensLib":{"light":{%s},"dark":{%s},"$metadata":{"tokenSetOrder":["light","dark"],"activeSets":[]}},"components":{}}}`,
+		fileID, dtcg("t.x", "color", "#ffffff"), dtcg("t.x", "color", "#000000"))
+	for css, notes := range map[string]int{":root{--t-x:#fff}": 1, ":root{--t-x:#fff} .dark{--t-x:#000}": 0} {
+		if rep := check(t, map[string]string{"a.css": css}, body); len(rep.Differences) != 0 || len(rep.Notes) != notes {
+			t.Errorf("%s: %+v", css, rep)
+		}
+	}
+}
+
+func TestAPropTheFileDoesNotShowIsANoteAndNotDrift(t *testing.T) {
+	for name, source := range map[string]string{
+		"a type of another file": `import type { ButtonProps } from "./types"; export function Button(props: ButtonProps) { return <b>{props.label}</b>; }`,
+		"forwardRef":             `const Icon = ({ name }) => <i>{name}</i>; export const Button = React.forwardRef<HTMLButtonElement, P>(({ label }, ref) => <b ref={ref}>{label}</b>);`,
+		"the rest of the props":  `export function Button({ label, ...rest }: ButtonProps) { return <b {...rest}>{label}</b>; }`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			rep := check(t, map[string]string{"Button.tsx": source}, designFile("", variant("1", "Button", "size", "small")))
+			incomplete(t, rep, "Button.size (Button.tsx)")
+		})
+	}
+}
+
+func TestStatesAreNoPropsOfTheCode(t *testing.T) {
+	for source, notes := range map[string]int{
+		`<b class="hover:underline">x</b>`:                           0,
+		`<script>export let hover = false;</script><b>x</b>`:         0,
+		`<b>x</b><style>b:hover { color: red }</style>`:              1,
+		`<script>export let label;</script><button>{label}</button>`: 1,
+	} {
+		rep := check(t, map[string]string{"Button.svelte": source}, designFile("", variant("1", "Button", "State", "Hover"), variant("2", "Button", "State", "Default")))
+		if len(rep.Differences) != 0 || len(rep.Notes) != notes {
+			t.Errorf("%s: %+v", source, rep)
+		}
+	}
+}
+
+func TestASlowPenpotIsANoteAfterTheTimeout(t *testing.T) {
+	prev := readTimeout
+	readTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { readTimeout = prev })
+	testkit.Equal(t, "limit", prev, 10*time.Second)
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body) // the server sees the client leave only after the body is read
+		<-r.Context().Done()
+	}))
+	t.Cleanup(srv.Close)
+	open := func() (design.Caller, error) { return rpc.New(srv.URL, "secret-token", srv.Client()) }
+	incomplete(t, Check(context.Background(), t.TempDir(), []design.Link{{FileID: fileID}}, open), "deadline exceeded")
 }
 
 func TestComponentsWithoutAFileOrPropsAreNotDrift(t *testing.T) {

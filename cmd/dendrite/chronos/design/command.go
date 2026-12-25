@@ -96,6 +96,8 @@ func printReport(out io.Writer, ticket string, rep *drift.Report) {
 		fmt.Fprintf(out, "[!] %s\n", rep.Summary())
 	case rep.Incomplete:
 		fmt.Fprintf(out, "[i] No difference found for %s, but not everything could be read\n", ticket)
+	case len(rep.Notes) > 0:
+		fmt.Fprintf(out, "[i] No difference found for %s, but not everything could be compared\n", ticket)
 	default:
 		fmt.Fprintf(out, "[✓] The design %s links and the code agree\n", ticket)
 	}

@@ -60,7 +60,7 @@ compares the linked tokens with the CSS custom properties (`color.primary` is `-
 - token color.primary: design #3366FF, code #ff0000 (src/app.css)
 ```
 
-`chronos finish` runs the same check. A difference blocks it only after `dendrite directive set design.drift_gate=true`. What counts as drift is in `docs/specs/penpot/README.md`.
+`chronos finish` runs the same check. A difference blocks it only after `dendrite directive set design.drift_gate=true`. A theme that differs while another agrees, and a prop the file does not show (`...rest`, `forwardRef`, an imported type), is a `note:` line and never blocks. What counts as drift is in `docs/specs/penpot/README.md`.
 
 ## Without Penpot
 

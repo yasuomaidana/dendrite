@@ -52,7 +52,7 @@ func TestReportKeepsOneComment(t *testing.T) {
 		{"the same drift", driftOf("#ff0000 (a.css)"), "code #ff0000 (a.css)"},
 		{"another drift", driftOf("a & b"), "code a & b"},
 		{"an unread design proves nothing", unread, "code a & b"},
-		{"the drift is gone", agree, "agree again"},
+		{"the drift is gone", agree, "No difference between the Penpot design and the code is found any more."},
 		{"the drift is back", driftOf("#000 (a.css)"), "code #000"},
 	} {
 		testkit.Check(t, driftcheck.Report(context.Background(), l, "DEN-377", step.rep))
