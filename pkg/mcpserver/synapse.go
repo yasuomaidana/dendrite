@@ -3,7 +3,6 @@ package mcpserver
 import (
 	"Dendrite/pkg/synapsesearch"
 	"context"
-	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -61,20 +60,6 @@ func ConfineToMember(syn *synapse.Synapse, alias, rel string) (string, error) {
 		return "", fmt.Errorf("path %q escapes member %s", rel, alias)
 	}
 	return full, nil
-}
-
-// JsonResult renders v as an indented JSON text result.
-func JsonResult(v interface{}) (*CallToolResult, error) {
-	data, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return nil, err
-	}
-	return TextResult(string(data)), nil
-}
-
-// ErrorResult renders a tool-level failure the agent can read and react to.
-func ErrorResult(format string, a ...interface{}) *CallToolResult {
-	return &CallToolResult{IsError: true, Content: []ContentItem{{Type: "text", Text: fmt.Sprintf(format, a...)}}}
 }
 
 func registerSynapseTools(s *Server, sc SynapseScope) {
