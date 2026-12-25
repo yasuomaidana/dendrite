@@ -84,9 +84,10 @@ type FinishResult struct {
 var ErrNotInProgress = errors.New("only a ticket that is In Progress can be finished")
 
 // Finish ends the session's work on a ticket. Stage 1 is the quality gate, stage 2 the review of the branch's
-// diff against each [AC-n]; between them the linked Penpot design is compared with the code. A failed stage blocks the ticket with the three-part handoff. A clean finish sets
-// Done when the policy allows it and the ticket carries no human-review label, and To Verify (with the report as
-// a comment) otherwise, including when the ticket lists no criteria or the review could not run: an unchecked
+// diff against each [AC-n]; between them the linked Penpot design is compared with the code. A failed stage blocks
+// the ticket with the three-part handoff; design drift does so only when the project gates on it. A clean finish
+// sets Done when the policy allows it and the ticket carries no human-review label, and To Verify (with the report
+// as a comment) otherwise, including when the ticket lists no criteria or the review could not run: an unchecked
 // ticket is never Done. A branch that merges into main or master is proposed by pull request, and its ticket
 // waits in To Verify for a person to merge it.
 func (l *Lifecycle) Finish(ctx context.Context, ref string, c FinishChecks) (FinishResult, error) {

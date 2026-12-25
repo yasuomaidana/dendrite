@@ -378,3 +378,28 @@ func TestBoardParentReportsAParentPlaneNoLongerHas(t *testing.T) {
 		t.Fatal("a parent that cannot be read is an error")
 	}
 }
+
+func TestKeepCommentEditsTheOneItKeeps(t *testing.T) {
+	ctx := context.Background()
+	s := newSession(t, map[string]string{"DEN-377": "In Progress"})
+	id := ""
+	for _, mark := range []string{"0a", "0b"} {
+		testkit.Check(t, s.KeepComment(ctx, "DEN-377", id, "drift", mark, "text "+mark))
+		kept, got, err := s.KeptComment(ctx, "DEN-377", "drift")
+		if err != nil || kept == "" || (id != "" && kept != id) || got != mark {
+			t.Fatalf("kept %q with mark %q after %q (%v)", kept, got, mark, err)
+		}
+		id = kept
+	}
+	if texts := s.board.Texts("DEN-377"); len(texts) != 1 || !strings.HasPrefix(texts[0], "[dendrite:drift 0b] text 0b") {
+		t.Errorf("comments = %q", texts)
+	}
+	s.board.Fail("PATCH", 0)
+	if err := s.KeepComment(ctx, "DEN-377", id, "drift", "0c", "x"); err == nil || !strings.Contains(err.Error(), "update the drift comment of DEN-377") {
+		t.Errorf("a failed edit: %v", err)
+	}
+	s.board.Fail("comments/", 0)
+	if _, _, err := s.KeptComment(ctx, "DEN-377", "drift"); err == nil {
+		t.Error("unreadable comments are an error")
+	}
+}
