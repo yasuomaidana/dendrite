@@ -2,8 +2,6 @@ package mcpserver
 
 import (
 	"fmt"
-
-	"encoding/json"
 	"strings"
 
 	"Dendrite/pkg/tracker/plane"
@@ -14,18 +12,6 @@ type Dependencies struct {
 	PlaneClient *plane.Client
 	DevStatus   string
 	OllamaURL   string
-}
-
-// IndentJSON renders v as indented JSON. Tool results are plain data (structs, maps and slices of
-// strings and numbers), which always marshal.
-func IndentJSON(v interface{}) []byte {
-	data, _ := json.MarshalIndent(v, "", "  ")
-	return data
-}
-
-// TextResult is a successful tool result holding one text item.
-func TextResult(text string) *CallToolResult {
-	return &CallToolResult{Content: []ContentItem{{Type: "text", Text: text}}}
 }
 
 // PlaneClientOf is the Plane client the tools were given, otherwise one built from the environment.

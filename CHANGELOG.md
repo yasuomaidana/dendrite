@@ -9,6 +9,14 @@ All notable changes to Dendrite are listed here. The format follows [Keep a Chan
 - **Penpot designs on tickets (DEN-1101):** `dendrite chronos design link <ticket> <frame-url> [--ac N]` attaches a Penpot board to a ticket, and `chronos context` and `dendrite_query_context` then show the design tokens (aliases resolved) and components the board uses. Penpot down or no token is a one-line note. `pkg/ui/penpot/design` reads a file into tokens, components with their variants, and boards; `docs/specs/penpot/README.md` fixes these types. The RPC client accepts answers up to 64 MB (it cut them at 8 MB) and names a larger one.
 - **Documentation-only pull requests skip the heavy steps:** the generated workflow adds a scope step after the checkout of every job that builds, and gates that job's later steps on it. `scripts/ci-scope.sh` (installed by `dendrite soma prepare`) answers `code=false` only for a pull request whose files are all Markdown or licence files and none was deleted or renamed; a push, a schedule, a manual run or any doubt answers `code=true`. Every job still starts and reports, so a required check is never left waiting, and the `release-refs` and `db-access` guard jobs always run in full. Comment-only source changes are not skipped, because doc comments are doctests.
 
+### Changed
+
+- **dendrite-mcp-hub v0.3.0 (DEN-1121):** `pkg/mcpserver` no longer holds copies of the tool-result, JSON-schema, tool-registration and probe helpers; it re-exports the hub's, and `ApplyProfile` uses the hub's `FilterTools`. No tool, profile or command changes. The hub's new `penpot_*` and `playwright_*` tools are not served yet (DEN-1104).
+
+### Fixed
+
+- **`work gc` no longer deletes the only copy of unmerged commits (DEN-978):** a branch whose upstream was deleted counted as finished, so `work gc`, `work done` and the automatic cleanup of `session resume`/`checkpoint` could delete commits that were never merged or pushed. Such a branch is now removed only when its work is merged or another remote branch still holds it; otherwise it is kept and reported.
+
 ## [0.1.0] - 2026-11-26
 
 First tagged release: tag `v0.1.0` runs `.github/workflows/release.yml` and publishes the binaries `dendrite update` downloads. It includes everything listed here and in the pre-release history below (OxiLLaMa removed in favour of llama.cpp, `dendrite engram` is `dendrite store`).

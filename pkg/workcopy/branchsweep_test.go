@@ -119,7 +119,8 @@ func TestGCFetchSeesUpstreamGoneAndWarnsWhenItCannotFetch(t *testing.T) {
 	m := newManager(repo)
 	branchWithCommit(t, repo, "pr-branch", "p.txt")
 	git(t, repo, "push", "-q", "-u", "origin", "pr-branch")
-	git(t, remote, "branch", "-D", "pr-branch") // the remote deleted it after the merge; nobody fetched yet
+	git(t, repo, "push", "-q", "origin", "pr-branch:kept-elsewhere") // another remote branch still holds the work
+	git(t, remote, "branch", "-D", "pr-branch")                      // the remote deleted it after the merge; nobody fetched yet
 
 	var warnings []string
 	broken := newManager(repo)
@@ -181,4 +182,73 @@ func TestLocalBranchesSkipsMalformedLines(t *testing.T) {
 	got := m.localBranches(context.Background())
 	testkit.Equal(t, "one branch", len(got), 1)
 	testkit.Equal(t, "name", got[0].name, "main")
+}
+
+// goneUpstream gives repo an origin, pushes branch to it and deletes it there, as after a closed or merged pull
+// request. Commits made by later are on the local branch only.
+func goneUpstream(t *testing.T, repo, dir, branch string, later func()) {
+	t.Helper()
+	remote := filepath.Join(filepath.Dir(repo), "remote.git")
+	git(t, repo, "init", "-q", "--bare", remote)
+	git(t, repo, "remote", "add", "origin", remote)
+	git(t, repo, "push", "-q", "origin", "main")
+	git(t, dir, "push", "-q", "-u", "origin", branch)
+	later()
+	git(t, repo, "push", "-q", "origin", "--delete", branch)
+	git(t, repo, "fetch", "-q", "--prune", "origin")
+}
+
+func TestGCSweepKeepsCommitsOnlyAGoneUpstreamBranchHolds(t *testing.T) {
+	repo, _ := newRepo(t)
+	branchWithCommit(t, repo, "topic", "pushed.txt")
+	goneUpstream(t, repo, repo, "topic", func() {
+		git(t, repo, "checkout", "-q", "topic")
+		commitIn(t, repo, "unpushed.txt")
+		git(t, repo, "checkout", "-q", "main")
+	})
+
+	reports, err := newManager(repo).GC(context.Background(), GCOptions{Offline: true})
+	testkit.Check(t, err)
+	testkit.Equal(t, "branch kept", git(t, repo, "branch", "--list", "topic") != "", true)
+	r, _ := reportForBranch(t, reports, "topic")
+	testkit.Equal(t, "action", r.Action, "kept")
+	testkit.Equal(t, "reason", r.Reason, "branch without a working copy: upstream branch deleted, but 2 commit(s) are neither merged nor on a remote")
+}
+
+func TestGCSweepRemovesAGoneUpstreamBranchOnceItIsMerged(t *testing.T) {
+	repo, _ := newRepo(t)
+	branchWithCommit(t, repo, "topic", "pushed.txt")
+	goneUpstream(t, repo, repo, "topic", func() { squashMerge(t, repo, "topic") })
+
+	reports, err := newManager(repo).GC(context.Background(), GCOptions{Offline: true})
+	testkit.Check(t, err)
+	r, _ := reportForBranch(t, reports, "topic")
+	testkit.Equal(t, "action", r.Action, "removed")
+	testkit.Contains(t, r.Reason, "squash-merged into main")
+}
+
+func TestCopyWithAGoneUpstreamKeepsItsOnlyCommits(t *testing.T) {
+	repo, _ := newRepo(t)
+	ctx := context.Background()
+	m := newManager(repo)
+	work, _ := m.Create(ctx, "topic", "", "")
+	commitIn(t, work, "pushed.txt")
+	goneUpstream(t, repo, work, "topic/main", func() { commitIn(t, work, "unpushed.txt") })
+
+	reports, err := m.GC(ctx, GCOptions{Offline: true})
+	testkit.Check(t, err)
+	r := reportFor(t, reports, work)
+	testkit.Equal(t, "action", r.Action, "kept")
+	testkit.Equal(t, "reason", r.Reason, "2 unpushed commit(s)")
+	if _, err = m.Remove(ctx, "topic", RemoveOptions{}); err == nil {
+		t.Fatal("a copy holding the only commits must not be removed without force")
+	}
+	testkit.Contains(t, err.Error(), "2 unpushed commit(s)")
+}
+
+func TestCommitsCountAsUnsavedWhenGitCannotTell(t *testing.T) {
+	repo, _ := newRepo(t)
+	m := newManager(repo)
+	m.git = failingGit("rev-list --count")
+	testkit.Equal(t, "assumed unsaved", m.unpushed(context.Background(), "main"), 1)
 }
