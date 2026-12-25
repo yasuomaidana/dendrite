@@ -1,6 +1,6 @@
 # Penpot design types
 
-> Tickets: DEN-1101 (this contract, the reader, the links), DEN-1102 (drift check), DEN-1103 (back-sync, see Code block), DMCP-2 (hub tools). Background: `docs/architecture/2026-11-penpot-triad.md`.
+> Tickets: DEN-1101 (this contract, the reader, the links), DEN-1102 (drift check), DEN-1103 (back-sync, see Code block), DEN-1105 (connecting a project, the doctor), DMCP-2 (hub tools). Background: `docs/architecture/2026-11-penpot-triad.md`.
 
 These are the types every part of the Penpot work shares. The Go definitions live in `pkg/ui/penpot/design`; the JSON names below are the contract for anything outside Go. A change here needs the agreement of the tickets above: adding an optional field is fine, renaming or removing one is not.
 
@@ -76,6 +76,20 @@ A Penpot frame attached to a ticket, optionally to one acceptance criterion.
 `design.ParseURL` accepts the workspace and view links Penpot copies, in the query form (`#/workspace?team-id=…&file-id=…&page-id=…&board-id=…`, `#/view?file-id=…&frame-id=…`) and in the older path form (`#/workspace/<project>/<file>?page-id=…`, `#/view/<file>?…`). Exactly one board may be selected.
 
 Links are kept in the canvas relation store (`.dendrite/canvas_relations.json`), in `frame_links` of the ticket's entry. A ticket may have several; linking the same frame for the same criterion again replaces the entry. The store is local, so the link is also posted as a comment on the ticket.
+
+## Project file
+
+`dendrite cortex design connect <file-url>` names the Penpot file a project is built from. It is a Link without `page_id`, `frame_id` and `ac`, kept in the same store under the key `@project`, which is no ticket: `canvas.ProjectLinks`, and so the back-sync, leaves it out. There is one for each project; connecting again replaces it. The command only reads Penpot and changes no directive.
+
+`dendrite cortex design doctor` (`pkg/ui/penpot/setup`) answers with:
+
+| JSON | Type | Meaning |
+|---|---|---|
+| `ok` | bool | no check failed; otherwise the exit code is 1 |
+| `checks` | Check[] | `name`, `status` (`ok`, `warning`, `failed`), `detail`, and `fix` unless the status is `ok` |
+| `limits` | string[] | what no fix changes |
+
+The checks run at the same time, each for at most 5 s, and only read. A problem that a failed `service` or `token` explains is a warning, so each cause is named once. The token is checked with `get-teams`, because Penpot answers `get-profile` for a wrong token too, as an anonymous user. How to use both commands is in `docs/guides/penpot-design-workflow.md`.
 
 ## Context
 

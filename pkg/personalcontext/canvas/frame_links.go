@@ -68,6 +68,20 @@ func (b *PenpotUIBridge) LinkFrame(ticketID string, link design.Link) error {
 	if ticketID == "" {
 		return ErrMissingTicketID
 	}
+	return b.changeStore(func() {
+		link.LinkedAt = time.Now().UTC()
+		rel, ok := b.relations[ticketID]
+		if !ok {
+			rel = &TicketFeatureRelation{TicketID: ticketID, FeatureName: ticketID, PenpotFrameID: link.FrameID, PenpotFrameURL: link.URL, LastSyncedAt: link.LinkedAt}
+			b.relations[ticketID] = rel
+		}
+		rel.addFrameLink(link)
+	})
+}
+
+// changeStore reads the store as it is now, lets change edit the relations, and writes them back. It fails, and
+// writes nothing, when the store cannot be read.
+func (b *PenpotUIBridge) changeStore(change func()) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.storagePath == "" {
@@ -78,13 +92,7 @@ func (b *PenpotUIBridge) LinkFrame(ticketID string, link design.Link) error {
 		return err
 	}
 	b.relations = relations
-	link.LinkedAt = time.Now().UTC()
-	rel, ok := b.relations[ticketID]
-	if !ok {
-		rel = &TicketFeatureRelation{TicketID: ticketID, FeatureName: ticketID, PenpotFrameID: link.FrameID, PenpotFrameURL: link.URL, LastSyncedAt: link.LinkedAt}
-		b.relations[ticketID] = rel
-	}
-	rel.addFrameLink(link)
+	change()
 	return b.writeLocked()
 }
 
@@ -135,6 +143,7 @@ func ProjectLinks(dir string) ([]design.Link, error) {
 	if err != nil {
 		return nil, err
 	}
+	delete(relations, projectKey)
 	var out []design.Link
 	for _, ticket := range slices.Sorted(maps.Keys(relations)) {
 		out = append(out, relations[ticket].links()...)

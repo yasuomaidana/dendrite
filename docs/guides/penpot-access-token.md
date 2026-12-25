@@ -18,6 +18,8 @@ Penpot runs from `stacks/compose.penpot.yaml` (`dendrite motor start penpot`). S
 
 The client in `pkg/ui/penpot/rpc` reads `PENPOT_ACCESS_TOKEN` (and `PENPOT_BACKEND_URL`, default `http://127.0.0.1:9001`). It sends `Authorization: Token <token>` and never writes the token into an error.
 
+Then connect the project to its file and check everything at once with `dendrite cortex design connect` and `dendrite cortex design doctor` ([penpot-design-workflow.md](penpot-design-workflow.md)).
+
 ## Apply the flags to a running stack
 
 A restart keeps the old environment (DEN-441), so stop and start:

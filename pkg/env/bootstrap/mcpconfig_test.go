@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"Dendrite/pkg/synapse"
+	"Dendrite/pkg/testkit"
 )
 
 // inSynapses makes the repository belong to the given synapses for the length of the test.
@@ -177,4 +178,18 @@ func TestPrepareDoesNotTouchHooksOrMCPInADryRun(t *testing.T) {
 			t.Errorf("a dry run wrote %s", rel)
 		}
 	}
+}
+
+func TestMissingAgentFiles(t *testing.T) {
+	root := t.TempDir()
+	testkit.Equal(t, "missing before prepare", len(MissingAgentFiles(root)), len(mcpConfigPaths)+len(skillDirs))
+	_, _, err := syncWorkflowSkill(root, false)
+	testkit.Check(t, err)
+	_, _, err = writeMCPConfigs(root, false)
+	testkit.Check(t, err)
+	testkit.Equal(t, "missing after prepare", strings.Join(MissingAgentFiles(root), " "), "")
+
+	testkit.WriteFile(t, filepath.Join(root, ".mcp.json"), `{"mcpServers":{"other":{}}}`, 0o644)
+	testkit.WriteFile(t, filepath.Join(root, ".agents", "mcp.json"), `{broken`, 0o644)
+	testkit.Equal(t, "configurations without dendrite", strings.Join(MissingAgentFiles(root), " "), ".mcp.json .agents/mcp.json")
 }

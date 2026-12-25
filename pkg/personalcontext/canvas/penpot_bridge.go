@@ -181,7 +181,10 @@ func (b *PenpotUIBridge) ListTicketRelations() []*TicketFeatureRelation {
 	defer b.mu.RUnlock()
 
 	list := make([]*TicketFeatureRelation, 0, len(b.relations))
-	for _, r := range b.relations {
+	for key, r := range b.relations {
+		if key == projectKey {
+			continue
+		}
 		cpy := *r
 		list = append(list, &cpy)
 	}
