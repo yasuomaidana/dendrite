@@ -64,6 +64,8 @@ func (p *penpotServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch command {
+	case "get-profile":
+		_, _ = w.Write([]byte(`{"id":"u1"}`))
 	case "get-file":
 		p.serveFile(w)
 	case "update-file":

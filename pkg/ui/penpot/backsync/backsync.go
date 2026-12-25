@@ -4,12 +4,14 @@
 package backsync
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"Dendrite/pkg/ui/penpot/design"
 	"Dendrite/pkg/ui/penpot/rpc"
@@ -26,6 +28,8 @@ type Options struct {
 	// StatePath is where a writing run remembers what Penpot already shows.
 	StatePath string
 	Open      func() (*rpc.Client, error)
+	// AnswerLimit is how long a run waits for the first sign of life from Penpot (0: 3 seconds).
+	AnswerLimit time.Duration
 }
 
 // Update is a new text for the code block of one component; an empty Note takes the block away.
@@ -47,8 +51,11 @@ func (r *Report) fail(format string, args ...any) {
 	r.Failures = append(r.Failures, oneLine(fmt.Sprintf(format, args...)))
 }
 
+// note adds a remark once, however many designs it is true for.
 func (r *Report) note(format string, args ...any) {
-	r.Notes = append(r.Notes, oneLine(fmt.Sprintf(format, args...)))
+	if text := oneLine(fmt.Sprintf(format, args...)); !slices.Contains(r.Notes, text) {
+		r.Notes = append(r.Notes, text)
+	}
 }
 
 // oneLine keeps text that may come from Penpot on one line.
@@ -100,16 +107,52 @@ type syncer struct {
 	lib  *library
 	rep  *Report
 	done state
+
+	client    *rpc.Client
+	clientErr error
+}
+
+// answerLimit is the default of Options.AnswerLimit.
+const answerLimit = 3 * time.Second
+
+// penpot opens the client for the first design and asks for a sign of life, so that a Penpot that hangs holds the
+// merge up once and shortly. Its answer, good or bad, counts for the designs after it.
+func (s *syncer) penpot() (*rpc.Client, error) {
+	if s.client == nil && s.clientErr == nil {
+		s.client, s.clientErr = s.connect()
+	}
+	return s.client, s.clientErr
+}
+
+func (s *syncer) connect() (*rpc.Client, error) {
+	client, err := s.opts.Open()
+	if err != nil {
+		return nil, err
+	}
+	limit := cmp.Or(s.opts.AnswerLimit, answerLimit)
+	ctx, cancel := context.WithTimeout(s.ctx, limit)
+	defer cancel()
+	if _, err := client.GetProfile(ctx); err != nil {
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("Penpot did not answer within %s", limit)
+		}
+		return nil, err
+	}
+	return client, nil
 }
 
 // file updates one design file. Penpot is asked only when the code of a component changed since the last run.
 func (s *syncer) file(id string) error {
 	known := s.done[id]
-	changed, gone := s.lib.since(known)
+	changed, missing := s.lib.since(known)
+	gone, err := s.reallyGone(missing, known)
+	if err != nil {
+		return err
+	}
 	if len(changed)+len(gone) == 0 {
 		return nil
 	}
-	client, err := s.opts.Open()
+	client, err := s.penpot()
 	if err != nil {
 		return err
 	}
@@ -118,7 +161,7 @@ func (s *syncer) file(id string) error {
 	if err != nil {
 		return err
 	}
-	next := map[string]string{}
+	next := map[string]shown{}
 	maps.Copy(next, known)
 	edits, err := s.compare(doc, changed, next)
 	if err != nil {
@@ -141,14 +184,15 @@ func (s *syncer) file(id string) error {
 }
 
 // compare lists the edits for the changed components and signs the ones found in the design into next.
-func (s *syncer) compare(doc *document, changed []string, next map[string]string) (edits []edit, err error) {
+func (s *syncer) compare(doc *document, changed []string, next map[string]shown) (edits []edit, err error) {
 	for _, key := range changed {
 		found, err := s.edits(doc, key, &edits)
 		if err != nil {
 			return nil, err
 		}
 		if found {
-			next[key] = s.lib.components[key].Sign
+			c := s.lib.components[key]
+			next[key] = shown{Name: c.Name, Sign: c.Sign}
 		}
 	}
 	return edits, nil

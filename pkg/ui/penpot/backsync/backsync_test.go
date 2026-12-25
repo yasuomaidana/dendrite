@@ -161,6 +161,7 @@ func TestAFailedUpdateIsReportedAndTriedAgain(t *testing.T) {
 			o.Open = func() (*rpc.Client, error) { return rpc.New("http://127.0.0.1:1", "secret-token", nil) }
 		}, "connection refused"},
 		"no token":            {func(_ *penpotServer, o *Options) { o.Open = func() (*rpc.Client, error) { return nil, rpc.ErrNoToken } }, rpc.TokenEnv},
+		"the read fails":      {func(s *penpotServer, _ *Options) { s.status["get-file"] = 500 }, "it is broken"},
 		"the write fails":     {func(s *penpotServer, _ *Options) { s.status["update-file"] = 500 }, "it is broken"},
 		"not a file":          {func(s *penpotServer, _ *Options) { s.body[1] = `[]` }, "not a Penpot file"},
 		"odd components":      {func(s *penpotServer, _ *Options) { s.body[1] = `{"id":"` + linked + `","vern":"x","data":{}}` }, "not a Penpot file"},

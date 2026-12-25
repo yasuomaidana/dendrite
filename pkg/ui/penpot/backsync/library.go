@@ -174,21 +174,21 @@ func index(found []component) *library {
 }
 
 // since compares the library with what a design was last updated from: the keys of the components whose code
-// changed, and of those that are gone.
-func (l *library) since(known map[string]string) (changed, gone []string) {
+// changed, and of those the library does not list any more.
+func (l *library) since(known map[string]shown) (changed, missing []string) {
 	for key, c := range l.components {
-		if known[key] != c.Sign {
+		if known[key].Sign != c.Sign {
 			changed = append(changed, key)
 		}
 	}
 	for key := range known {
 		if _, there := l.components[key]; !there && !l.unclear[key] {
-			gone = append(gone, key)
+			missing = append(missing, key)
 		}
 	}
 	slices.Sort(changed)
-	slices.Sort(gone)
-	return changed, gone
+	slices.Sort(missing)
+	return changed, missing
 }
 
 // props reads the props of a component, sorted by name, without a ...rest collector.

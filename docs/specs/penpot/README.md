@@ -113,10 +113,12 @@ Props: label: string, variant?: "primary"|"ghost"
 
 - **What is a component.** An exported function or class with a capital letter in a `.tsx` or `.jsx` file, or a `.svelte` file. It belongs to the design component of the same name; the design's `Path/`, capitals and punctuation do not count. When either side has the name twice nothing is written. Every variant gets the same block.
 - **When it is written.** The symbol hashes of `dendrite-rag` say which files changed since the last write. They change with formatting too, so the block itself, built from normalised types, decides. A component that is gone from the code loses the block.
+- **What counts as gone.** Only a component whose name no file of the repository exports any more, tests and stories aside. `dendrite-rag` lists no symbol for a component wrapped in `memo(...)` or `forwardRef(...)`, so a missing symbol alone is not enough. While the name is still exported somewhere (also under a default export, or outside the library directory) the block stays, and each run says in a note that it may be out of date. This is a text check that would rather find a name too much.
 - **Where it runs.** On the branch finished work merges into, and only on committed code. It writes only with the directive `penpot.sync = true`.
 - **Length.** Penpot's editor allows 300 characters. The props are shortened (`and 3 more`) to fit beside the designer's text; that text is never cut.
-- **State.** `.dendrite/penpot_sync.json` holds what was written. A failed write does not enter it, so the next run tries again.
-- **Not seen.** Components wrapped in `memo(...)` or `forwardRef(...)`, because `dendrite-rag` lists no symbol for them, and props that a component does not destructure, for which the block has no `Props` line.
+- **State.** `.dendrite/penpot_sync.json` holds what was written. A failed write does not enter it, so the next run tries again; a run that stopped between the write and the save is made good the same way. The file is local. If it is lost, everything is compared with Penpot again, but a component that was removed from the code in the meantime is not known any more: **its old block stays** until someone deletes it in Penpot.
+- **How long a merge waits.** Penpot has 3 seconds to give a first answer; if it does not, no design is tried in that run. The whole run ends after 60 seconds at most.
+- **Not seen.** Components that were never written without `memo(...)` or `forwardRef(...)` (they get no block), and props that a component does not destructure, for which the block has no `Props` line.
 
 ### Writing to a component
 
