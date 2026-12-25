@@ -29,6 +29,7 @@ Terminal Boutons & Vesicles
 | `create` | Create a ticket, place it on the Gantt plan and link its blockers |
 | `decision` | Record a question and the answer it got (or a decision you took) on a ticket |
 | `design` | Attach Penpot designs to tickets |
+| `design check` | Compare the design a ticket links with the code, and report a difference on the ticket |
 | `design link` | Attach a Penpot board to a ticket, so `chronos context` shows its design tokens and components |
 | `finish` | Finish a ticket: quality gate, acceptance review, then Done, To Verify or Blocked with a handoff |
 | `gantt-sync` | Align milestone dates, ticket schedules and dependency arrows on the Plane Gantt view |
@@ -163,6 +164,22 @@ dendrite chronos decision <ticket> [flags]
 
 ```bash
 dendrite chronos decision DEN-377 --question "Done rights?" --answer "Agents may set Done" --option "Human sign-off" --option "Agents may set Done"
+```
+
+### `dendrite chronos design check`
+
+Compare the design a ticket links with the code, and report a difference on the ticket
+
+```bash
+dendrite chronos design check <ticket> [flags]
+```
+
+| Flag | Description |
+| :--- | :--- |
+| `--worktree` | Working copy to compare (default: the current directory) |
+
+```bash
+dendrite chronos design check DEN-377
 ```
 
 ### `dendrite chronos design link`

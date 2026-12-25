@@ -3,6 +3,7 @@ package design
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -12,8 +13,10 @@ import (
 	"Dendrite/cmd/dendrite/internal/planecli"
 	"Dendrite/pkg/personalcontext/canvas"
 	"Dendrite/pkg/ticketlock"
+	"Dendrite/pkg/ticketlock/driftcheck"
 	"Dendrite/pkg/tracker/plane"
 	penpotdesign "Dendrite/pkg/ui/penpot/design"
+	"Dendrite/pkg/ui/penpot/drift"
 
 	"github.com/spf13/cobra"
 )
@@ -21,7 +24,7 @@ import (
 // NewCmd builds `chronos design`.
 func NewCmd() *cobra.Command {
 	cmd := cli.NewGroupCmd("design", "Attach Penpot designs to tickets", "")
-	cmd.AddCommand(newLinkCmd())
+	cmd.AddCommand(newLinkCmd(), newCheckCmd())
 	return cmd
 }
 
@@ -43,6 +46,64 @@ func newLinkCmd() *cobra.Command {
 	}
 	cmd.Flags().IntVar(&ac, "ac", 0, "Number of the acceptance criterion the design belongs to (default: the whole ticket)")
 	return cmd
+}
+
+func newCheckCmd() *cobra.Command {
+	var worktree string
+	cmd := &cobra.Command{
+		Use:   "check <ticket>",
+		Short: "Compare the design a ticket links with the code, and report a difference on the ticket",
+		Long: "Compares the linked design tokens with the CSS custom properties (color.primary is --color-primary) and the\n" +
+			"variant properties of the linked components with the props of the Svelte or React file of that name. The\n" +
+			"differences are kept in one comment on the ticket, which is edited when they change. A Penpot that cannot be\n" +
+			"read is a note. `chronos finish` runs the same check and is blocked by a difference only when the directive\n" +
+			"`[design] drift_gate` is on.",
+		Example: "dendrite chronos design check DEN-377",
+		Args:    cli.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return planecli.PlaneRun(func(c *plane.Client) error {
+				return check(cmd.Context(), planecli.LifecycleIn(c, worktree), args[0], cmd.OutOrStdout())
+			})
+		},
+	}
+	cmd.Flags().StringVar(&worktree, "worktree", "", "Working copy to compare (default: the current directory)")
+	return cmd
+}
+
+func check(ctx context.Context, l *ticketlock.Lifecycle, ref string, out io.Writer) error {
+	described, err := l.Describe(ctx, ref)
+	if err != nil {
+		return err
+	}
+	ticket := described.Ticket
+	rep := driftcheck.Linked(ctx, l.Dir, ticket)
+	if rep != nil {
+		err = driftcheck.Report(ctx, l, ticket, rep)
+	}
+	if cli.Globals.JSON {
+		return errors.Join(cli.WriteJSON(out, rep), err)
+	}
+	printReport(out, ticket, rep)
+	return err
+}
+
+func printReport(out io.Writer, ticket string, rep *drift.Report) {
+	switch {
+	case rep == nil:
+		fmt.Fprintf(out, "[i] %s links no Penpot design\n", ticket)
+		return
+	case len(rep.Differences) > 0:
+		fmt.Fprintf(out, "[!] %s\n", rep.Summary())
+	case rep.Incomplete:
+		fmt.Fprintf(out, "[i] No difference found for %s, but not everything could be read\n", ticket)
+	case len(rep.Notes) > 0:
+		fmt.Fprintf(out, "[i] No difference found for %s, but not everything could be compared\n", ticket)
+	default:
+		fmt.Fprintf(out, "[✓] The design %s links and the code agree\n", ticket)
+	}
+	for _, n := range rep.Notes {
+		fmt.Fprintf(out, "    note: %s\n", n)
+	}
 }
 
 func link(ctx context.Context, l *ticketlock.Lifecycle, ref, url string, ac int, out io.Writer) error {

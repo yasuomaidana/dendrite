@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"Dendrite/pkg/testkit"
 )
 
 const secret = "tok-secret-123"
@@ -50,8 +53,8 @@ var typedAnswers = map[string]string{
 	"get-profile":  `{"id":"u1","email":"dev@dendrite.ai","fullname":"Dev"}`,
 	"get-teams":    `[{"id":"t1","name":"Default"}]`,
 	"get-projects": `[{"id":"p1","name":"UI","teamId":"t1"}]`,
-	"get-file":     `{"id":"f1","name":"Library","revn":7,"vern":0,"data":{"pages":[]}}`,
-	"update-file":  ``,
+	"get-file":     `{"id":"f1","name":"Library","revn":7,"vern":2,"data":{"pages":[]}}`,
+	"update-file":  `{"revn":7,"lagged":[{"id":"c1","revn":8,"sessionId":"other","changes":[{"type":"mod-component","id":"b1"}]}]}`,
 
 	"get-project-files": `[{"id":"f1","name":"Library","revn":7,"vern":3}]`,
 }
@@ -76,9 +79,9 @@ func TestFileCommandsDecodeTheirAnswers(t *testing.T) {
 	if files, err := c.GetProjectFiles(ctx, "p1"); err != nil || len(files) != 1 || files[0].Name != "Library" || files[0].Revn != 7 || files[0].Vern != 3 {
 		t.Fatalf("project files %+v %v", files, err)
 	}
-	if file, err := c.GetFile(ctx, "f1"); err != nil || file.Revn != 7 {
-		t.Fatalf("file %+v %v", file, err)
-	}
+	file, err := c.GetFile(ctx, "f1")
+	testkit.Check(t, err)
+	testkit.Equal(t, "file", fmt.Sprintf("%s r%d v%d", file.Name, file.Revn, file.Vern), "Library r7 v2")
 }
 
 func TestCommandsSendCamelCaseParams(t *testing.T) {
@@ -88,22 +91,23 @@ func TestCommandsSendCamelCaseParams(t *testing.T) {
 	_, _ = c.GetProjects(ctx, "t1")
 	_, _ = c.GetProjectFiles(ctx, "p1")
 	_, _ = c.GetFile(ctx, "f1")
-	changes := []map[string]any{{"type": "mod-obj"}}
-	if err := c.UpdateFile(ctx, UpdateFileParams{ID: "f1", SessionID: "s", Revn: 7, Changes: changes}); err != nil {
-		t.Fatal(err)
-	}
 	if f.seen["get-projects"]["teamId"] != "t1" || f.seen["get-file"]["id"] != "f1" {
 		t.Errorf("params %v %v", f.seen["get-projects"], f.seen["get-file"])
 	}
 	if f.seen["get-project-files"]["projectId"] != "p1" {
 		t.Errorf("get-project-files body %v", f.seen["get-project-files"])
 	}
-	if got := f.seen["update-file"]; got["sessionId"] != "s" || got["revn"] != float64(7) {
-		t.Errorf("update-file body %v", got)
-	}
 	if got := f.seen["get-profile"]; got == nil || len(got) != 0 {
 		t.Errorf("a command without params sends an empty object, got %v", got)
 	}
+}
+
+func TestUpdateFileSendsBothRevisionsAndReturnsWhatOthersChanged(t *testing.T) {
+	c, f := newClient(t, typedAnswers, nil)
+	lagged, err := c.UpdateFile(context.Background(), UpdateFileParams{ID: "f1", SessionID: "s", Revn: 7, Vern: 2, Changes: []map[string]any{{"type": "mod-obj"}}})
+	testkit.Check(t, err)
+	testkit.Equal(t, "lagged", fmt.Sprint(lagged), "[{8 other [map[id:b1 type:mod-component]]}]")
+	testkit.Equal(t, "body", fmt.Sprint(f.seen["update-file"]), "map[changes:[map[type:mod-obj]] id:f1 revn:7 sessionId:s vern:2]")
 }
 
 func TestATruncatedAnswerIsAnError(t *testing.T) {

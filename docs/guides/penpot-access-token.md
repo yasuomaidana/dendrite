@@ -46,6 +46,24 @@ Design:
     components: Button (variant: ghost|primary)
 ```
 
+## Check the code against the design
+
+```bash
+dendrite chronos design check DEN-123
+```
+
+compares the linked tokens with the CSS custom properties (`color.primary` is `--color-primary`) and the variant properties with the props of the component's file, and keeps the differences in one comment on the ticket:
+
+```text
+[!] The Penpot design and the code differ in 2 place(s):
+- prop Button.variant: design ghost|primary, code no such prop: it has size (src/Button.svelte)
+- token color.primary: design #3366FF, code #ff0000 (src/app.css)
+```
+
+`chronos finish` runs the same check. A difference blocks it only after `dendrite directive set design.drift_gate=true`. A theme that differs while another agrees, and a prop the file does not show (`...rest`, `forwardRef`, an imported type), is a `note:` line and never blocks. What counts as drift is in `docs/specs/penpot/README.md`.
+
+## Without Penpot
+
 Without a link Penpot is not called. When Penpot is down or the token is missing, the context prints as usual with one `note:` line. The types are in `docs/specs/penpot/README.md`.
 
 The reader is checked against a running Penpot with `go test -tags penpotlive -run TestLiveFile ./pkg/ui/penpot/design`. It reads the file `dendrite-scratch` and compares it with the captured answer in `pkg/ui/penpot/penpottest/testdata`; `PENPOT_LIVE_FILE=<file id>` reads another file and only checks that it parses.

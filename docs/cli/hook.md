@@ -22,6 +22,7 @@ None
 | :--- | :--- |
 | `decision` | Post-AskUserQuestion hook: record the questions and the user's answers on the claimed ticket (kept locally until a claim) |
 | `plan-saved` | Post-ExitPlanMode hook: store the plan on the claimed ticket (kept locally when there is none) |
+| `post-merge` | Git post-merge hook: show in the linked Penpot designs which UI components are implemented, and their props |
 | `pre-commit` | Git pre-commit hook: the same guard for every staged path, so agents cannot bypass it through git |
 | `pre-edit` | Pre-edit hook: refuse a file change unless this working copy has a claimed, In Progress ticket |
 | `pre-tool` | Pre-tool hook: stop a raw recursive search once, point at the Dendrite equivalent, and log tool use |
@@ -31,6 +32,20 @@ None
 ## Flags
 
 None
+
+## Subcommand Reference
+
+### `dendrite hook post-merge`
+
+Git post-merge hook: show in the linked Penpot designs which UI components are implemented, and their props
+
+```bash
+dendrite hook post-merge [flags]
+```
+
+| Flag | Description |
+| :--- | :--- |
+| `--dry-run` | Show what would happen without changing anything |
 
 ## Examples
 

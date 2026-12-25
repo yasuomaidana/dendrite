@@ -1,6 +1,6 @@
 # Penpot design types
 
-> Tickets: DEN-1101 (this contract, the reader, the links), DEN-1102 (drift check), DEN-1103 (back-sync), DMCP-2 (hub tools). Background: `docs/architecture/2026-11-penpot-triad.md`.
+> Tickets: DEN-1101 (this contract, the reader, the links), DEN-1102 (drift check), DEN-1103 (back-sync, see Code block), DMCP-2 (hub tools). Background: `docs/architecture/2026-11-penpot-triad.md`.
 
 These are the types every part of the Penpot work shares. The Go definitions live in `pkg/ui/penpot/design`; the JSON names below are the contract for anything outside Go. A change here needs the agreement of the tickets above: adding an optional field is fine, renaming or removing one is not.
 
@@ -97,6 +97,66 @@ What `dendrite chronos context` and `dendrite_query_context` return in the field
 | `components` | Component[], optional | the components the board uses, at most 20, without `variants` |
 | `more_tokens`, `more_components` | int, optional | how many were left out |
 | `note` | string, optional | one line saying what is wrong with this link, for example a deleted board |
+
+## Drift
+
+`dendrite chronos design check <ticket>` and `dendrite chronos finish` compare what the ticket's links point to with the code of the working copy (`pkg/ui/penpot/drift`). Every token and component counts, without the limits of a Context.
+
+| Design | Code | Drift when |
+|---|---|---|
+| a token, every definition that counts | the CSS custom property of that name in `.css`, `.scss`, `.less`, `.svelte` and `.vue` files, every definition | no definition on one side equals one on the other, or the property is not defined |
+| a component's variant property | the props of the Svelte or React file named after the component (`Button.svelte`, `icon-button.tsx`, `Button/index.tsx`) | the file has no prop of that name, and the values are not just states the markup styles (`hover:`, `focus:`, and `default`) or props of their own (`disabled`) |
+
+Names are compared without case and separators: `color.on-primary`, `--color-on-primary` and `Color/OnPrimary` are one. Values are compared after the notation is removed: hex and `rgb()` colours, `px`, `rem` (16 px), `%`, `calc()` and Penpot's unevaluated arithmetic, `var()` references, quotes. The code may add fallback fonts and may have more props. The values of a prop are shown and not compared.
+
+These are notes, never drift:
+
+- Penpot, the token or a file of the code cannot be read;
+- the value used (`resolved`, or `value` when it is absent) still holds an alias, or is an object such as a shadow, or a library typography;
+- a colour in a notation that is not converted (`hsl()`, `oklch()`, a named colour) that is not written the same on both sides, or a `var()` to an unknown property;
+- a custom property that is set from a Sass or Less variable (`#{$primary}`);
+- a component without a file of its name;
+- a prop that may exist where the file does not show it: the component takes `props` with a type that is imported, extended or joined with another, collects `...rest`, is made by a call (`forwardRef`, `memo`, `styled`) or a class, is re-exported, or no prop could be read from a React file. A React component without any prop is therefore a note too (DCORE-40 asks dendrite-core to read these forms and to say when a list is not complete);
+- a state (`hover`, `focus`, `active`, `pressed`, `disabled`) that the file does not show, because a style sheet may draw it;
+- the code defines none of the linked tokens: it keeps them somewhere else. As soon as one is found, the others count as not defined.
+
+**Themes are not told apart.** A token has one definition for each theme on both sides, and nothing says which belong together. A token is therefore no drift as soon as one definition agrees, and no difference does not mean that every theme is right: a wrong dark value beside a right light one is not drift and never blocks. The check names such a token in a note ("agree in one definition and not in all"), also when the design only holds one of the themes the code has.
+
+Reading Penpot takes at most 10 s for all links of a ticket; after that it is a note like any other Penpot that cannot be read, and `finish` goes on.
+
+The differences are kept in one comment on the ticket, `[dendrite:drift <fingerprint>]`. It is added with the first difference, edited when the differences change or end, and not touched when they are the same. The directive `[design] drift_gate` (off by default; `dendrite directive set design.drift_gate=true`) lets a difference block `finish`.
+
+## Code block (back-sync)
+
+After a merge `dendrite hook post-merge` (`pkg/ui/penpot/backsync`) shows the state of the code in the *annotation* of each component, which designers see beside the component. The part between the markers belongs to Dendrite, everything else to the designer:
+
+```text
+Use it once per form.
+
+[dendrite]
+Implemented: ui/Button.tsx
+Props: label: string, variant?: "primary"|"ghost"
+[/dendrite]
+```
+
+- **What is a component.** An exported function or class with a capital letter in a `.tsx` or `.jsx` file, or a `.svelte` file. It belongs to the design component of the same name; the design's `Path/`, capitals and punctuation do not count. When either side has the name twice nothing is written. Every variant gets the same block.
+- **When it is written.** The symbol hashes of `dendrite-rag` say which files changed since the last write. They change with formatting too, so the block itself, built from normalised types, decides. A component that is gone from the code loses the block.
+- **What counts as gone.** Only a component whose name no file of the repository exports any more, tests and stories aside. `dendrite-rag` lists no symbol for a component wrapped in `memo(...)` or `forwardRef(...)`, so a missing symbol alone is not enough. While the name is still exported somewhere (also under a default export, or outside the library directory) the block stays, and each run says in a note that it may be out of date. This is a text check that would rather find a name too much.
+- **Where it runs.** On the branch finished work merges into, and only on committed code. It writes only with the directive `penpot.sync = true`.
+- **Length.** Penpot's editor allows 300 characters. The props are shortened (`and 3 more`) to fit beside the designer's text; that text is never cut.
+- **State.** `.dendrite/penpot_sync.json` holds what was written. A failed write does not enter it, so the next run tries again; a run that stopped between the write and the save is made good the same way. The file is local. If it is lost, everything is compared with Penpot again, but a component that was removed from the code in the meantime is not known any more: **its old block stays** until someone deletes it in Penpot.
+- **How long a merge waits.** Penpot has 3 seconds to give a first answer; if it does not, no design is tried in that run. The whole run ends after 60 seconds at most.
+- **Not seen.** Components that were never written without `memo(...)` or `forwardRef(...)` (they get no block), and props that a component does not destructure, for which the block has no `Props` line.
+
+### Writing to a component
+
+Checked against Penpot 2.18.3 on a scratch file:
+
+- `update-file` needs `id`, `sessionId`, `revn`, `vern` and `changes`.
+- `{"type": "mod-component", "id": ..., "annotation": ...}` **replaces** the optional fields: without `variantId` and `variantProperties` in the change Penpot deletes them, reports success, and the variants are broken. Send every field that `get-file` returned.
+- The value of `annotation` is not checked (a number is stored as it is). An id that does not exist is ignored without an error. Leaving `annotation` out removes it.
+- An out-of-date `revn` is accepted. The answer lists the changes made since in `lagged`; an edit of the same component by someone else in that moment may be lost and is reported.
+- The back-sync refuses a component with a field that is not on its list of proven ones, and reads the file again after each write to compare.
 
 ## Rules for every consumer
 

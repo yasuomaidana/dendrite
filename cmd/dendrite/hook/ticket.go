@@ -17,8 +17,8 @@ import (
 // hookDeps builds the dependencies of the ticket hooks (a seam for tests).
 var hookDeps = ticketlock.HookDeps
 
-// ticketHookCmds are the hooks of the ticket lock: the write guard, the plan saver, the session-end handoff
-// and the git pre-commit guard. They are installed by `dendrite soma prepare`.
+// ticketHookCmds are the hooks of the ticket lock (the write guard, the plan saver, the session-end handoff and the
+// git pre-commit guard) and the git post-merge hook. They are installed by `dendrite soma prepare`.
 func ticketHookCmds() []*cobra.Command {
 	preEdit := &cobra.Command{
 		Use:   "pre-edit",
@@ -60,7 +60,7 @@ func ticketHookCmds() []*cobra.Command {
 		"claim. A reply that only declines in words (short, tool-free, no question or offer) is not acted on here,\n" +
 		"because the user may still answer; the session-end hook hands it over if the session ends on it."
 	decision := afterHookCmd("decision", "Post-AskUserQuestion hook: record the questions and the user's answers on the claimed ticket (kept locally until a claim)", runDecision)
-	return []*cobra.Command{preEdit, preCommit, planSaved, sessionEnd, stop, decision}
+	return []*cobra.Command{preEdit, preCommit, newPostMergeCmd(), planSaved, sessionEnd, stop, decision}
 }
 
 // afterHookCmd is a hook that reads one event from stdin and acts on the claimed ticket afterwards, never

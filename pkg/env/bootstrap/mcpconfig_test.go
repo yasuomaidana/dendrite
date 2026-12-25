@@ -145,7 +145,12 @@ func TestPrepareInstallsTheLockHooksAndMCPConfigs(t *testing.T) {
 	if _, err := NewPreparer().Prepare(context.Background(), PrepareOptions{ProjectPath: root, SyncSkills: true}); err != nil {
 		t.Fatal(err)
 	}
-	for _, rel := range []string{".githooks/pre-commit", ".mcp.json", ".agents/mcp.json", ".ai/mcp/mcp.json", ".claude/settings.json"} {
+	for _, h := range gitHooks {
+		if _, err := os.Stat(filepath.Join(root, h.path())); err != nil {
+			t.Errorf("prepare did not install the %s hook: %v", h.name, err)
+		}
+	}
+	for _, rel := range []string{".mcp.json", ".agents/mcp.json", ".ai/mcp/mcp.json", ".claude/settings.json"} {
 		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); err != nil {
 			t.Errorf("prepare did not write %s: %v", rel, err)
 		}

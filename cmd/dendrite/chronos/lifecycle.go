@@ -236,7 +236,9 @@ func NewChronosFinishCmd() *cobra.Command {
 		Use:   "finish <ticket>",
 		Short: "Finish a ticket: quality gate, acceptance review, then Done, To Verify or Blocked with a handoff",
 		Long: "Runs the quality gate in the working copy, then has the local model check the branch's diff against every [AC-n]\n" +
-			"of the ticket. A failed check blocks the ticket and writes the handoff (completed, challenges, missing). A clean\n" +
+			"of the ticket. A failed check blocks the ticket and writes the handoff (completed, challenges, missing). A\n" +
+			"difference between the linked Penpot design and the code is reported on the ticket; it blocks only when\n" +
+			"`[design] drift_gate` is on. A clean\n" +
 			"finish sets Done when the project allows it (`[done] auto_done` in " + directive.Path + ", on by default)\n" +
 			"and the ticket has no " + ticketlock.HumanReviewLabel + " label (or other `[done] human_review_labels`); otherwise,\n" +
 			"or when the ticket lists no [AC-n] or the review could not run, it sets To Verify with the report as a\n" +
