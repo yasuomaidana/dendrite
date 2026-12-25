@@ -3,6 +3,7 @@ package rag
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,6 +30,13 @@ func operations() []operation {
 		{"Purge", "purge", func(r *Retriever, dir string) error { return r.Purge(ctx, dir) }},
 		{"Symbols", "symbols.definitions", func(r *Retriever, dir string) error { _, err := r.Symbols(ctx, dir, "LocateBinary", false); return err }},
 		{"SymbolsRefs", "symbols.references", func(r *Retriever, dir string) error { _, err := r.Symbols(ctx, dir, "LocateBinary", true); return err }},
+		{"SymbolHashes", "symbols.hashes", func(r *Retriever, dir string) error {
+			hashes, err := r.SymbolHashes(ctx, dir)
+			if err == nil && (len(hashes) != 1 || hashes[0].Symbol != "LocateBinary" || hashes[0].EndLine != 6 || hashes[0].Hash == "") {
+				return fmt.Errorf("hashes = %+v", hashes)
+			}
+			return err
+		}},
 		{"Grep", "grep", func(r *Retriever, dir string) error {
 			_, err := r.Grep(ctx, dir, "Locate", []string{"pkg"}, 5)
 			return err

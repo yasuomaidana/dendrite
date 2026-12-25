@@ -1,6 +1,6 @@
 # Penpot design types
 
-> Tickets: DEN-1101 (this contract, the reader, the links), DEN-1102 (drift check), DEN-1103 (back-sync), DMCP-2 (hub tools). Background: `docs/architecture/2026-11-penpot-triad.md`.
+> Tickets: DEN-1101 (this contract, the reader, the links), DEN-1102 (drift check), DEN-1103 (back-sync, see Code block), DMCP-2 (hub tools). Background: `docs/architecture/2026-11-penpot-triad.md`.
 
 These are the types every part of the Penpot work shares. The Go definitions live in `pkg/ui/penpot/design`; the JSON names below are the contract for anything outside Go. A change here needs the agreement of the tickets above: adding an optional field is fine, renaming or removing one is not.
 
@@ -97,6 +97,36 @@ What `dendrite chronos context` and `dendrite_query_context` return in the field
 | `components` | Component[], optional | the components the board uses, at most 20, without `variants` |
 | `more_tokens`, `more_components` | int, optional | how many were left out |
 | `note` | string, optional | one line saying what is wrong with this link, for example a deleted board |
+
+## Code block (back-sync)
+
+After a merge `dendrite hook post-merge` (`pkg/ui/penpot/backsync`) shows the state of the code in the *annotation* of each component, which designers see beside the component. The part between the markers belongs to Dendrite, everything else to the designer:
+
+```text
+Use it once per form.
+
+[dendrite]
+Implemented: ui/Button.tsx
+Props: label: string, variant?: "primary"|"ghost"
+[/dendrite]
+```
+
+- **What is a component.** An exported function or class with a capital letter in a `.tsx` or `.jsx` file, or a `.svelte` file. It belongs to the design component of the same name; the design's `Path/`, capitals and punctuation do not count. When either side has the name twice nothing is written. Every variant gets the same block.
+- **When it is written.** The symbol hashes of `dendrite-rag` say which files changed since the last write. They change with formatting too, so the block itself, built from normalised types, decides. A component that is gone from the code loses the block.
+- **Where it runs.** On the branch finished work merges into, and only on committed code. It writes only with the directive `penpot.sync = true`.
+- **Length.** Penpot's editor allows 300 characters. The props are shortened (`and 3 more`) to fit beside the designer's text; that text is never cut.
+- **State.** `.dendrite/penpot_sync.json` holds what was written. A failed write does not enter it, so the next run tries again.
+- **Not seen.** Components wrapped in `memo(...)` or `forwardRef(...)`, because `dendrite-rag` lists no symbol for them, and props that a component does not destructure, for which the block has no `Props` line.
+
+### Writing to a component
+
+Checked against Penpot 2.18.3 on a scratch file:
+
+- `update-file` needs `id`, `sessionId`, `revn`, `vern` and `changes`.
+- `{"type": "mod-component", "id": ..., "annotation": ...}` **replaces** the optional fields: without `variantId` and `variantProperties` in the change Penpot deletes them, reports success, and the variants are broken. Send every field that `get-file` returned.
+- The value of `annotation` is not checked (a number is stored as it is). An id that does not exist is ignored without an error. Leaving `annotation` out removes it.
+- An out-of-date `revn` is accepted. The answer lists the changes made since in `lagged`; an edit of the same component by someone else in that moment may be lost and is reported.
+- The back-sync refuses a component with a field that is not on its list of proven ones, and reads the file again after each write to compare.
 
 ## Rules for every consumer
 
