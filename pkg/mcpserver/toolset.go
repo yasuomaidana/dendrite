@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	hub "github.com/yasuomaidana/dendrite-mcp-hub/pkg/mcpserver"
 )
 
 // Profile selects how much of the control-plane tool surface an agent sees. Every tool listed
@@ -85,15 +87,5 @@ func ApplyProfile(src *Server, p Profile) *Server {
 	if p != ProfileCore {
 		return src
 	}
-	info := src.Info()
-	dst := NewServer(ServerConfig{Name: info.Name, Version: info.Version})
-	for _, t := range src.ListTools() {
-		if !p.InProfile(t.Name) {
-			continue
-		}
-		if h, ok := src.Handler(t.Name); ok {
-			dst.RegisterTool(t, h)
-		}
-	}
-	return dst
+	return hub.FilterTools(src, p.InProfile)
 }
