@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,9 +21,12 @@ import (
 // designTimeout bounds reading the designs of one ticket, so a slow Penpot does not hold up its context.
 var designTimeout = 10 * time.Second
 
+// relationsPath is the relation store of a repository.
+var relationsPath = filepath.Join(".dendrite", "canvas_relations.json")
+
 // defaultStorage is where a project keeps its relations.
 func defaultStorage() string {
-	return statedir.Resolve(filepath.Join(".dendrite", "canvas_relations.json"))
+	return statedir.Resolve(relationsPath)
 }
 
 // readRelations reads a relation store; one that does not exist is empty.
@@ -106,17 +111,35 @@ func (b *PenpotUIBridge) FrameLinks(ticketID string) ([]design.Link, error) {
 	if !ok {
 		return nil, nil
 	}
-	own, err := design.ParseURL(rel.PenpotFrameURL)
+	return rel.links(), nil
+}
+
+// links are the frame links of a relation and its own frame URL, when that is a real Penpot link.
+func (r *TicketFeatureRelation) links() []design.Link {
+	own, err := design.ParseURL(r.PenpotFrameURL)
 	if err != nil {
-		return rel.FrameLinks, nil
+		return r.FrameLinks
 	}
-	for _, l := range rel.FrameLinks {
+	for _, l := range r.FrameLinks {
 		if l.FileID == own.FileID && l.FrameID == own.FrameID {
-			return rel.FrameLinks, nil
+			return r.FrameLinks
 		}
 	}
-	own.LinkedAt = rel.LastSyncedAt
-	return append(rel.FrameLinks, own), nil
+	own.LinkedAt = r.LastSyncedAt
+	return append(r.FrameLinks, own)
+}
+
+// ProjectLinks are the Penpot boards and files linked by any ticket of the repository that contains dir.
+func ProjectLinks(dir string) ([]design.Link, error) {
+	relations, err := readRelations(statedir.ResolveIn(dir, relationsPath))
+	if err != nil {
+		return nil, err
+	}
+	var out []design.Link
+	for _, ticket := range slices.Sorted(maps.Keys(relations)) {
+		out = append(out, relations[ticket].links()...)
+	}
+	return out, nil
 }
 
 // TicketDesign is the design linked to a ticket: nil, without a call to Penpot, when nothing is linked. What

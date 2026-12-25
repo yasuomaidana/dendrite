@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"Dendrite/pkg/statedir"
+	"Dendrite/pkg/testkit"
 	"Dendrite/pkg/ui/penpot/design"
 )
 
@@ -174,5 +176,24 @@ func TestASlowPenpotDoesNotHoldUpTheContext(t *testing.T) {
 	}
 	if d == nil || !strings.Contains(d.Note, "deadline exceeded") || len(d.Links) != 1 {
 		t.Errorf("design = %+v", d)
+	}
+}
+
+func TestProjectLinksAreThoseOfEveryTicket(t *testing.T) {
+	t.Setenv("DENDRITE_STATE_DIR", t.TempDir())
+	if links, err := ProjectLinks("."); err != nil || len(links) != 0 {
+		t.Fatalf("no store: %v, %v", links, err)
+	}
+	store := statedir.Resolve(relationsPath)
+	const file = "f7dcf6aa-eeea-81a8-8009-25867ec1bf36"
+	testkit.WriteFile(t, store, `{"B-2":{"penpot_frame_url":"http://p/#/workspace?file-id=`+file+`"},
+		"A-1":{"penpot_frame_url":"made up","frame_links":[{"file_id":"linked"}]}}`, 0o644)
+	links, err := ProjectLinks(".")
+	if err != nil || len(links) != 2 || links[0].FileID != "linked" || links[1].FileID != file {
+		t.Fatalf("links = %+v, %v", links, err)
+	}
+	testkit.WriteFile(t, store, "{", 0o644)
+	if _, err := ProjectLinks("."); err == nil {
+		t.Error("a damaged store is an error")
 	}
 }

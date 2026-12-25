@@ -392,13 +392,15 @@ func syncClaudeHooks(root string, dryRun bool) (created, updated []string, err e
 }
 
 func syncGitAndMCP(root string, dryRun bool) (created, updated []string) {
-	gitCreated, gitUpdated, gitNote, gitErr := installGitHook(root, dryRun)
-	created, updated = append(created, gitCreated...), append(updated, gitUpdated...)
-	if gitErr != nil {
-		fmt.Fprintf(os.Stderr, "[!] git pre-commit hook: %v\n", gitErr)
-	}
-	if gitNote != "" {
-		fmt.Fprintf(os.Stderr, "[!] %s\n", gitNote)
+	for _, h := range gitHooks {
+		gitCreated, gitUpdated, gitNote, gitErr := h.install(root, dryRun)
+		created, updated = append(created, gitCreated...), append(updated, gitUpdated...)
+		if gitErr != nil {
+			fmt.Fprintf(os.Stderr, "[!] git %s hook: %v\n", h.name, gitErr)
+		}
+		if gitNote != "" {
+			fmt.Fprintf(os.Stderr, "[!] %s\n", gitNote)
+		}
 	}
 
 	mcpCreated, mcpUpdated, mcpErr := writeMCPConfigs(root, dryRun)
