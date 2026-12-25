@@ -39,6 +39,7 @@ func TestEncodeRoundTripsAndFormatsNumbers(t *testing.T) {
 	s.Complexity = Complexity{MaxCyclomatic: 8, MaxCognitive: 12, Exclude: []string{"gen/**"}}
 	s.Structure = Structure{MaxFilesPerDir: 9, MaxDirProductionLines: 2000, MaxPrefixGroup: 3, DocsFiles: []string{}, Exclude: []string{"vendor/**"}}
 	s.Design.DriftGate = true
+	s.Penpot = Penpot{Sync: true, Library: "packages/ui"}
 	text := string(Encode(s))
 	for _, want := range []string{
 		Header + "\n",
@@ -48,7 +49,7 @@ func TestEncodeRoundTripsAndFormatsNumbers(t *testing.T) {
 		"\n[complexity]\nmax_cyclomatic = 8\nmax_cognitive = 12\nexclude = [\"gen/**\"]\n",
 		"\n[structure]\nmax_files_per_dir = 9\nmax_dir_production_lines = 2000\nmax_prefix_group = 3\nrequire_docs = false\ndocs_files = []\nexclude = [\"vendor/**\"]\n",
 		"\n[done]\nauto_done = true\n",
-		"\n[design]\ndrift_gate = true\n",
+		"\n[design]\ndrift_gate = true\n\n[penpot]\nsync = true\nlibrary = \"packages/ui\"\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("encoded text lacks %q:\n%s", want, text)
@@ -203,7 +204,7 @@ func TestParseValueReadsTypedText(t *testing.T) {
 
 func TestKeysAndDescribeCoverEverySetting(t *testing.T) {
 	ks := Keys()
-	testkit.Equal(t, "len(Keys)", len(ks), 38)
+	testkit.Equal(t, "len(Keys)", len(ks), 40)
 	testkit.Equal(t, "Keys[0]", ks[0], "complexity.exclude")
 	text := Describe()
 	for _, k := range ks {
@@ -336,6 +337,7 @@ func TestInterpretReturnsTheStoredValueOfEveryKey(t *testing.T) {
 		"done.auto_done":    "false", "done.human_review_labels": `["x"]`, "languages.preference": `["go"]`,
 		"git.integration_branch": `"main"`, "git.feature_prefix": `"feat/"`,
 		"rea.labels": `["reverse"]`, "rea.title_prefixes": `["[RE]"]`, "rea.refusal_owner": `"none"`, "rea.refusal_model": `"gemini-3.8-flash-high"`, "rea.engine": `"rizin"`, "rea.sandbox": `"host"`,
+		"penpot.sync": "true", "penpot.library": `"ui"`,
 	}
 	for _, key := range Keys() {
 		answer := `[{"key":"` + key + `","value":` + sample[key] + `}]`
@@ -616,4 +618,23 @@ func TestImmuneScannerVersion(t *testing.T) {
 	back, err := Decode(Encode(s))
 	testkit.Check(t, err)
 	testkit.Equal(t, "scanner_version", back.Immune.ScannerVersion, "2.12.0")
+}
+
+// Writing to Penpot is off unless a project says so, and a project that never said anything keeps a file
+// without the section, which older versions of Dendrite would refuse.
+func TestPenpotDirective(t *testing.T) {
+	s := Defaults()
+	testkit.Equal(t, "sync by default", s.Penpot.Sync, false)
+	testkit.NotContains(t, string(Encode(s)), "[penpot]")
+
+	testkit.Check(t, s.ApplyAll([]Change{{Key: "penpot.sync", Value: true}, {Key: "penpot.library", Value: "packages/ui"}}))
+	back, err := Decode(Encode(s))
+	testkit.Check(t, err)
+	testkit.Equal(t, "round trip", back.Penpot, Penpot{Sync: true, Library: "packages/ui"})
+
+	for _, outside := range []string{"../other", "/etc"} {
+		if err := s.Apply("penpot.library", outside); err == nil {
+			t.Errorf("library %q is outside the repository", outside)
+		}
+	}
 }

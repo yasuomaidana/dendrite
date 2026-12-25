@@ -85,6 +85,23 @@ func TestCheckNamesTheTokenOrPropAndBothValues(t *testing.T) {
 		"- token space.sm: design {radius.md} * 2 -> 8 * 2, code not defined")
 }
 
+// The back-sync writes the state of the code into the annotations; that is no part of the design that is compared.
+func TestAnAnnotationIsNeverDrift(t *testing.T) {
+	const note = `"annotation":"Use it once.\n\n[dendrite]\nImplemented: old/Button.svelte\nProps: size, gone\n[/dendrite]",`
+	files := map[string]string{"a.css": ":root{--a:1}", "Button.svelte": svelteButton, "Card.svelte": "<p>static</p>"}
+	for prop, differences := range map[string]int{"variant": 0, "size": 1} {
+		plain := designFile(dtcg("a", "spacing", "1"), variant("1", "Button", prop, "small"), `"2":{"id":"2","name":"Card","path":""}`)
+		annotated := strings.ReplaceAll(plain, `"path":"`, note+`"path":"`)
+		testkit.Equal(t, "annotated components", strings.Count(annotated, "[/dendrite]"), 2)
+		before, after := check(t, files, plain), check(t, files, annotated)
+		if len(before.Differences) != differences || len(after.Notes) != 0 || after.Incomplete {
+			t.Errorf("%s: %+v, annotated %+v", prop, before, after)
+		}
+		testkit.Equal(t, "summary", after.Summary(), before.Summary())
+		testkit.Equal(t, "fingerprint", after.Fingerprint(), before.Fingerprint())
+	}
+}
+
 func TestCheckAcceptsTheSameValueInAnotherNotation(t *testing.T) {
 	for name, c := range map[string]struct{ kind, design, code string }{
 		"case of a hex colour":         {"color", "#3366FF", "#3366ff"},

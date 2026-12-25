@@ -155,5 +155,11 @@ func Encode(s Set) []byte {
 	line("")
 	line("[design]")
 	line("drift_gate = %t", s.Design.DriftGate)
+	if s.Penpot != (Penpot{}) {
+		line("")
+		line("[penpot]")
+		line("sync = %t", s.Penpot.Sync)
+		line("library = %s", strconv.Quote(s.Penpot.Library))
+	}
 	return []byte(b.String())
 }
