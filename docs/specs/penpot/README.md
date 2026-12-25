@@ -98,6 +98,34 @@ What `dendrite chronos context` and `dendrite_query_context` return in the field
 | `more_tokens`, `more_components` | int, optional | how many were left out |
 | `note` | string, optional | one line saying what is wrong with this link, for example a deleted board |
 
+## Drift
+
+`dendrite chronos design check <ticket>` and `dendrite chronos finish` compare what the ticket's links point to with the code of the working copy (`pkg/ui/penpot/drift`). Every token and component counts, without the limits of a Context.
+
+| Design | Code | Drift when |
+|---|---|---|
+| a token, every definition that counts | the CSS custom property of that name in `.css`, `.scss`, `.less`, `.svelte` and `.vue` files, every definition | no definition on one side equals one on the other, or the property is not defined |
+| a component's variant property | the props of the Svelte or React file named after the component (`Button.svelte`, `icon-button.tsx`, `Button/index.tsx`) | the file has no prop of that name, and the values are not just states the markup styles (`hover:`, `focus:`, and `default`) or props of their own (`disabled`) |
+
+Names are compared without case and separators: `color.on-primary`, `--color-on-primary` and `Color/OnPrimary` are one. Values are compared after the notation is removed: hex and `rgb()` colours, `px`, `rem` (16 px), `%`, `calc()` and Penpot's unevaluated arithmetic, `var()` references, quotes. The code may add fallback fonts and may have more props. The values of a prop are shown and not compared.
+
+These are notes, never drift:
+
+- Penpot, the token or a file of the code cannot be read;
+- the value used (`resolved`, or `value` when it is absent) still holds an alias, or is an object such as a shadow, or a library typography;
+- a colour in a notation that is not converted (`hsl()`, `oklch()`, a named colour) that is not written the same on both sides, or a `var()` to an unknown property;
+- a custom property that is set from a Sass or Less variable (`#{$primary}`);
+- a component without a file of its name;
+- a prop that may exist where the file does not show it: the component takes `props` with a type that is imported, extended or joined with another, collects `...rest`, is made by a call (`forwardRef`, `memo`, `styled`) or a class, is re-exported, or no prop could be read from a React file. A React component without any prop is therefore a note too (DCORE-40 asks dendrite-core to read these forms and to say when a list is not complete);
+- a state (`hover`, `focus`, `active`, `pressed`, `disabled`) that the file does not show, because a style sheet may draw it;
+- the code defines none of the linked tokens: it keeps them somewhere else. As soon as one is found, the others count as not defined.
+
+**Themes are not told apart.** A token has one definition for each theme on both sides, and nothing says which belong together. A token is therefore no drift as soon as one definition agrees, and no difference does not mean that every theme is right: a wrong dark value beside a right light one is not drift and never blocks. The check names such a token in a note ("agree in one definition and not in all"), also when the design only holds one of the themes the code has.
+
+Reading Penpot takes at most 10 s for all links of a ticket; after that it is a note like any other Penpot that cannot be read, and `finish` goes on.
+
+The differences are kept in one comment on the ticket, `[dendrite:drift <fingerprint>]`. It is added with the first difference, edited when the differences change or end, and not touched when they are the same. The directive `[design] drift_gate` (off by default; `dendrite directive set design.drift_gate=true`) lets a difference block `finish`.
+
 ## Code block (back-sync)
 
 After a merge `dendrite hook post-merge` (`pkg/ui/penpot/backsync`) shows the state of the code in the *annotation* of each component, which designers see beside the component. The part between the markers belongs to Dendrite, everything else to the designer:

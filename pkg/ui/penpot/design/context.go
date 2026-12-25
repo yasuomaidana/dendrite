@@ -70,7 +70,7 @@ func Load(ctx context.Context, links []Link, open func() (Caller, error)) *Conte
 		case a.err == nil:
 			out.Links[i].fill(a.file)
 		case errors.As(a.err, new(*rpc.Error)): // Penpot answered: only this file is the problem
-			out.Links[i].Note = oneLine(a.err.Error())
+			out.Links[i].Note = OneLine(a.err.Error())
 		default:
 			out.Note = unread(a.err)
 			return out
@@ -81,22 +81,20 @@ func Load(ctx context.Context, links []Link, open func() (Caller, error)) *Conte
 
 // Unavailable is the design of a ticket whose links could not be read.
 func Unavailable(err error) *Context {
-	return &Context{Links: []LinkedDesign{}, Note: "Penpot links not read: " + oneLine(err.Error())}
+	return &Context{Links: []LinkedDesign{}, Note: "Penpot links not read: " + OneLine(err.Error())}
 }
 
-func unread(err error) string { return "Penpot design not read: " + oneLine(err.Error()) }
+func unread(err error) string { return "Penpot design not read: " + OneLine(err.Error()) }
 
 // fill adds the part of f that the link points to.
 func (l *LinkedDesign) fill(f File) {
 	l.File, l.Revn = f.Name, f.Revn
-	tokens, components := f.Tokens, f.Components
-	if l.FrameID != "" {
-		frame, ok := f.frame(l.FrameID)
-		if !ok {
-			l.Note = oneLine(fmt.Sprintf("board %s is not in %s any more", l.FrameID, f.Name))
-			return
-		}
-		tokens, components = f.used(frame)
+	tokens, components, err := f.Linked(l.Link)
+	if err != nil {
+		l.Note = OneLine(err.Error())
+		return
+	}
+	if frame, ok := f.frame(l.FrameID); ok {
 		frame.Tokens, frame.Components = nil, nil
 		l.Frame = &frame
 	}
@@ -106,6 +104,20 @@ func (l *LinkedDesign) fill(f File) {
 		c.Variants = nil
 		l.Components = append(l.Components, c)
 	}
+}
+
+// Linked are the tokens and components a link to f points to: those its board uses, or all of the file's for a
+// link without a board. It fails when the board is not in the file any more.
+func (f File) Linked(l Link) ([]Token, []Component, error) {
+	if l.FrameID == "" {
+		return f.Tokens, f.Components, nil
+	}
+	frame, ok := f.frame(l.FrameID)
+	if !ok {
+		return nil, nil, fmt.Errorf("board %s is not in %s any more", l.FrameID, f.Name)
+	}
+	tokens, components := f.used(frame)
+	return tokens, components, nil
 }
 
 func cut[T any](items []T, limit int) ([]T, int) {
@@ -164,9 +176,9 @@ func (l LinkedDesign) writeText(w io.Writer) {
 	}
 	switch {
 	case l.Frame != nil:
-		title += fmt.Sprintf("board %s (%gx%g, %s) of %s: ", oneLine(l.Frame.Name), l.Frame.Width, l.Frame.Height, oneLine(l.Frame.Page), oneLine(l.File))
+		title += fmt.Sprintf("board %s (%gx%g, %s) of %s: ", OneLine(l.Frame.Name), l.Frame.Width, l.Frame.Height, OneLine(l.Frame.Page), OneLine(l.File))
 	case l.File != "" && l.Note == "":
-		title += "file " + oneLine(l.File) + ": "
+		title += "file " + OneLine(l.File) + ": "
 	}
 	fmt.Fprintf(w, "  - %s%s\n", title, l.URL)
 	writeList(w, "tokens", l.Tokens, l.MoreTokens, Token.text)
@@ -182,7 +194,7 @@ func writeList[T any](w io.Writer, label string, items []T, more int, text func(
 	}
 	parts := make([]string, len(items))
 	for i, item := range items {
-		parts[i] = oneLine(text(item))
+		parts[i] = OneLine(text(item))
 	}
 	if more > 0 {
 		parts = append(parts, fmt.Sprintf("and %d more", more))
@@ -215,11 +227,22 @@ func (c Component) text() string {
 	return c.Name + " (" + strings.Join(parts, ", ") + ")"
 }
 
-// oneLine makes text written by someone else safe to print: one line, no control characters, not too long.
-func oneLine(s string) string {
+// OneLine makes text written by someone else safe to print: one line, no control characters, not too long.
+func OneLine(s string) string {
 	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
 	if r := []rune(s); len(r) > maxLine {
 		return string(r[:maxLine]) + "…"
 	}
 	return s
+}
+
+// NameKey makes the names of design and code comparable: color.on-primary, --color-on-primary and Color/OnPrimary are
+// one, and so are IconButton, icon-button and "Icon Button".
+func NameKey(name string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, name)
 }

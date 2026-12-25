@@ -36,6 +36,7 @@ type Set struct {
 	Languages   Languages   `toml:"languages"`
 	Git         Git         `toml:"git"`
 	Rea         Rea         `toml:"rea"`
+	Design      Design      `toml:"design"`
 	Penpot      Penpot      `toml:"penpot"`
 }
 
@@ -135,6 +136,12 @@ type Security struct {
 type Done struct {
 	AutoDone          bool     `toml:"auto_done"`
 	HumanReviewLabels []string `toml:"human_review_labels"`
+}
+
+// Design says what a difference between the Penpot design a ticket links and the code does.
+type Design struct {
+	// DriftGate lets it block `dendrite chronos finish`; it is always reported on the ticket.
+	DriftGate bool `toml:"drift_gate"`
 }
 
 // Languages is the order in which Dendrite proposes languages for new code.
