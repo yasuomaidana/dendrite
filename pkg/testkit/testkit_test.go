@@ -43,6 +43,28 @@ func TestGitInitNamesTheFirstBranch(t *testing.T) {
 	}
 }
 
+func TestLockSQLiteLocksTheDatabaseUntilRelease(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "x.db")
+	write := func() error { return exec.Command("sqlite3", db, "CREATE TABLE a(b);").Run() }
+	release := LockSQLite(t, db)
+	if write() == nil {
+		t.Error("a write succeeded while the database was locked")
+	}
+	release()
+	release() // a second call does nothing
+	if err := write(); err != nil {
+		t.Errorf("a write after the release: %v", err)
+	}
+}
+
+func TestLockSQLiteStopsTheTestWhenItCannotLock(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "missing", "x.db")
+	r := &recorder{}
+	if msg := failsWith(r, func() { LockSQLite(r, db) }); !strings.Contains(msg, "did not lock") {
+		t.Errorf("message = %q", msg)
+	}
+}
+
 // recorder is a T whose Fatal stops the helper the way *testing.T does, and remembers the message.
 type recorder struct {
 	dir string

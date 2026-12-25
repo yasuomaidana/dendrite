@@ -14,11 +14,17 @@ import (
 	"Dendrite/pkg/store/segmented"
 )
 
+// CheckpointStore is where the governor reads and updates the state of analysis chunks.
+type CheckpointStore interface {
+	GetCheckpoint(ctx context.Context, chunkID string) (*segmented.ChunkCheckpoint, error)
+	UpdateCheckpointState(ctx context.Context, chunkID string, state segmented.ChunkState) (*segmented.ChunkCheckpoint, error)
+}
+
 // QuotaGovernor manages safety reserves, 0% drain overrides, and continuous analysis pause engines.
 type QuotaGovernor struct {
 	mu             sync.RWMutex
 	cfg            GovernorConfig
-	store          *segmented.SegmentedStore
+	store          CheckpointStore
 	scheduler      *token.TokenScheduler
 	remainingQuota float64
 	activeProject  string
@@ -28,7 +34,7 @@ type QuotaGovernor struct {
 }
 
 // NewQuotaGovernor initializes the quota governor with store and scheduler attachments.
-func NewQuotaGovernor(cfg GovernorConfig, store *segmented.SegmentedStore, sched *token.TokenScheduler) *QuotaGovernor {
+func NewQuotaGovernor(cfg GovernorConfig, store CheckpointStore, sched *token.TokenScheduler) *QuotaGovernor {
 	if cfg.ReserveFloor <= 0.0 || cfg.ReserveFloor > 1.0 {
 		cfg.ReserveFloor = 0.20
 	}

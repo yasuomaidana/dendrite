@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS chunk_segments (
     PRIMARY KEY (chunk_id, segment_hash)
 );
 `
-	return idx.execSQL(schema)
+	return retryLocked(lockWait, openPause, func(wait time.Duration) error { return idx.execSQLWithin(wait, schema) })
 }
 
 // SaveCheckpointTx saves a checkpoint and its associated segments within an atomic ACID transaction.
@@ -194,8 +194,39 @@ COMMIT;
 	return idx.execSQL(stmt)
 }
 
-func (idx *SQLiteIndex) execSQL(sqlStmt string) error {
-	cmd := exec.Command("sqlite3", idx.dbPath, sqlStmt)
+const (
+	// lockWait is how long opening the store, or one later sqlite3 call, waits for a lock another process holds.
+	lockWait = 5 * time.Second
+	// openPause is the pause between two tries of the schema step: sqlite does not apply its busy timeout to every
+	// lock taken while a new database changes to WAL mode, so a try can fail at once.
+	openPause = 25 * time.Millisecond
+)
+
+// retryLocked runs fn until it succeeds, fails for a reason other than a lock, or limit has passed. It tells fn how
+// much of the limit is left, which is how long that try may wait for the lock.
+func retryLocked(limit, pause time.Duration, fn func(wait time.Duration) error) error {
+	deadline := time.Now().Add(limit)
+	for {
+		err := fn(time.Until(deadline))
+		if err == nil || !strings.Contains(err.Error(), "database is locked") {
+			return err
+		}
+		if time.Until(deadline) <= pause {
+			return fmt.Errorf("another process keeps the store locked (gave up after %s): %w", limit, err)
+		}
+		time.Sleep(pause)
+	}
+}
+
+// sqlite3 is a call of the sqlite3 command that waits for a lock for at most wait.
+func sqlite3(wait time.Duration, args ...string) *exec.Cmd {
+	return exec.Command("sqlite3", append([]string{"-cmd", fmt.Sprintf(".timeout %d", wait.Milliseconds())}, args...)...)
+}
+
+func (idx *SQLiteIndex) execSQL(sqlStmt string) error { return idx.execSQLWithin(lockWait, sqlStmt) }
+
+func (idx *SQLiteIndex) execSQLWithin(wait time.Duration, sqlStmt string) error {
+	cmd := sqlite3(wait, idx.dbPath, sqlStmt)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("sqlite error (%v): %s", err, string(output))
@@ -204,7 +235,7 @@ func (idx *SQLiteIndex) execSQL(sqlStmt string) error {
 }
 
 func (idx *SQLiteIndex) queryJSON(sqlQuery string) ([]map[string]interface{}, error) {
-	cmd := exec.Command("sqlite3", "-json", idx.dbPath, sqlQuery)
+	cmd := sqlite3(lockWait, "-json", idx.dbPath, sqlQuery)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return nil, fmt.Errorf("sqlite query error (%v): %s", err, string(output))
