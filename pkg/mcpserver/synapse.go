@@ -63,21 +63,17 @@ func ConfineToMember(syn *synapse.Synapse, alias, rel string) (string, error) {
 }
 
 func registerSynapseTools(s *Server, sc SynapseScope) {
-	s.RegisterTool(Tool{
-		Name:        "synapse_info",
-		Description: "Describes this synapse: members, roles, contracts, sync strategy and per-member path health",
-		InputSchema: map[string]interface{}{"type": "object", "properties": map[string]interface{}{}},
-	}, synapseInfoHandler(sc))
+	AddTool(s, "synapse_info",
+		"Describes this synapse: members, roles, contracts, sync strategy and per-member path health",
+		PropsSchema(map[string]interface{}{}), synapseInfoHandler(sc))
 
-	s.RegisterTool(Tool{
-		Name: "synapse_sync_status",
-		Description: "Reports where every member of this synapse stands against its tracked ref: source (local/remote), " +
-			"locked commit, ahead/behind, dirty files, remote branches with changes the checkout lacks, and drift. " +
+	AddTool(s, "synapse_sync_status",
+		"Reports where every member of this synapse stands against its tracked ref: source (local/remote), "+
+			"locked commit, ahead/behind, dirty files, remote branches with changes the checkout lacks, and drift. "+
 			"Read-only: never pulls, links or rewrites the manifest (use `dendrite synapse sync` for that)",
-		InputSchema: map[string]interface{}{"type": "object", "properties": map[string]interface{}{
-			"fetch": map[string]interface{}{"type": "boolean", "description": "Fetch remotes and resolve remote refs first (network); default false"},
-		}},
-	}, synapseSyncStatusHandler(sc))
+		PropsSchema(map[string]interface{}{
+			"fetch": TypedProp("boolean", "Fetch remotes and resolve remote refs first (network); default false"),
+		}), synapseSyncStatusHandler(sc))
 
 	s.RegisterTool(Tool{
 		Name: "synapse_search",
