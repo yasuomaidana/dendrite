@@ -23,6 +23,7 @@ Postsynaptic Effectors & Actuation
 | Subcommand | Description |
 | :--- | :--- |
 | `auto` | Synthesize table-driven tests for a source file with a self-healing loop |
+| `eval` | Measure Test Intelligence on the gold set and calibrate the REUSE threshold of every rung |
 | `models` | Show which model serves each Test Intelligence capability: local, gateway, then degraded |
 | `plan` | Plan a test: break a description into steps and bind each to an existing helper or a new one |
 | `run` | Run end-to-end tests with Playwright (--e2e) or a load test from a HAR with k6 (--load) |
@@ -46,6 +47,37 @@ dendrite reflex auto [file] [flags]
 | :--- | :--- |
 | `--file, -f` | Go source file to cover |
 | `--with-testcontainers` | Generate Testcontainers fixtures for detected dependencies |
+
+### `dendrite reflex eval`
+
+Measure Test Intelligence on the gold set and calibrate the REUSE threshold of every rung
+
+```bash
+dendrite reflex eval [flags]
+```
+
+| Flag | Description |
+| :--- | :--- |
+| `--generate-sample` | Gold rows each local chat model decomposes (0: all) |
+| `--goldset` | Labelled steps, one JSON object per line (default: docs/specs/test-intel/goldset.jsonl) |
+| `--max-usd` | Most to spend on paid models, in US dollars; paid models run only with this and --paid-sample |
+| `--model` | More free local gateway models to measure in Stage 1 |
+| `--offline` | Never use gateway models |
+| `--out` | Directory of the report and the thresholds (default: the gold set's) |
+| `--paid-sample` | Gold rows and pairs each paid stage measures; paid models run only with this and --max-usd |
+| `--pairs` | Labelled step pairs that check the thresholds (default: cukereuse-pairs.jsonl beside the gold set) |
+| `--repo` | Checkout of a gold set repository, name=path (default: this project and its synapse peers) |
+| `--rung` | Rungs to measure (default: [local,gateway,degraded]) |
+| `--sample` | Gold rows to bind on the free rungs (0: all) |
+| `--state` | Directory of the journal (default: cache/testintel-eval in the Dendrite home) |
+| `--timeout` | Longest wait for one model answer (default: 2m0s) |
+
+```bash
+dendrite test eval --goldset docs/specs/test-intel/goldset.jsonl --json
+dendrite test eval --sample 20 --generate-sample 5 --offline --out /tmp/eval
+dendrite test eval --rung gateway --paid-sample 30 --max-usd 0.05 --out /tmp/eval
+dendrite test eval --rung degraded --repo rag-rs=../dendrite-rag-rs
+```
 
 ### `dendrite reflex models`
 

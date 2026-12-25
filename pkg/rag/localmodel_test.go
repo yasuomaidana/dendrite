@@ -99,6 +99,22 @@ func TestPreferLocalModelAsksTheGatewayOncePerMinute(t *testing.T) {
 	}
 }
 
+func TestFreeLocal(t *testing.T) {
+	clearEndpoints(t)
+	want := map[string]bool{"local-qwen-coder": true, "local-hermes3-8b": true, "local-coder": true, "hf-deepseek": true}
+	for _, m := range gatewayModels(t) {
+		if got := m.FreeLocal(); got != want[m.ModelName] {
+			t.Errorf("FreeLocal(%s) = %v, want %v", m.ModelName, got, want[m.ModelName])
+		}
+	}
+	paidOllama := GatewayModel{ModelName: "hosted"}
+	price := 1e-7
+	paidOllama.LiteLLMParams.Model, paidOllama.ModelInfo.InputCostPerToken = "ollama/hosted", &price
+	if paidOllama.FreeLocal() {
+		t.Error("a priced model is not free, whatever its engine")
+	}
+}
+
 func TestPickLocalSkipsUnknownEndpointsAndFailsWhenNothingAnswers(t *testing.T) {
 	clearEndpoints(t)
 	free := 0.0

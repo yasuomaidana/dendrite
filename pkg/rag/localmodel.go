@@ -32,8 +32,9 @@ type GatewayModel struct {
 		APIBase string `json:"api_base"`
 	} `json:"litellm_params"`
 	ModelInfo struct {
-		Mode              string   `json:"mode"`
-		InputCostPerToken *float64 `json:"input_cost_per_token"`
+		Mode               string   `json:"mode"`
+		InputCostPerToken  *float64 `json:"input_cost_per_token"`
+		OutputCostPerToken *float64 `json:"output_cost_per_token"`
 	} `json:"model_info"`
 }
 
@@ -165,6 +166,12 @@ func freeChat(m GatewayModel) bool {
 		return false
 	}
 	return !strings.Contains(strings.ToLower(m.ModelName+m.LiteLLMParams.Model), "embed")
+}
+
+// FreeLocal reports whether m is a zero-cost chat model on a known local engine, so asking it costs nothing.
+func (m GatewayModel) FreeLocal() bool {
+	_, local := localEngine(m)
+	return local && freeChat(m)
 }
 
 // localEngine names the local engine serving m: from its api_base, else Ollama for ollama/ models.
