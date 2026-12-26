@@ -2,6 +2,8 @@
 
 > Ticket DEN-836. A new `git init` project in a temporary directory, with its own Dendrite home, against the running Penpot 2.18.3, Plane, LiteLLM and Ollama. The binary was built from this branch with Test Intelligence (DEN-951) merged. The guide for the same flow is `docs/guides/penpot-design-workflow.md`.
 
+Steps 1 to 7 passed. Step 8, working on the canvas through Penpot's own MCP server, was not tested: the user decided on 2026-12-26 to skip it.
+
 | Step | Result | What was seen |
 |---|---|---|
 | 1. Connect and doctor | passed | `design doctor` first names the missing file (exit 1). After `design connect` and `soma prepare` it exits 0. Two warnings, both optional: `k6` and Penpot's interactive server |
@@ -11,7 +13,7 @@
 | 5. A token changes in Penpot | passed | `color.primary` set to `#2244CC`: the ticket's drift comment names both values and the file. A second check adds no comment. After the token was put back the same comment says that no difference is left |
 | 6. A prop changes and is merged | passed | with `penpot.sync` off, two merges wrote nothing. With it on, a real `git merge` put the new props into the annotation of both variants. In the whole file only the two annotations, `modifiedAt` and `revn` changed; the designer's text (`x`) and the variants stayed, and two other designs were identical. A second run wrote nothing |
 | 7. The plan without models | passed | the addresses of LiteLLM, Ollama and llama.cpp pointed at a closed port for that process only. The plan came from `rule-splitter` and says `DEGRADED (generate)`. No helper was suggested |
-| 8. Interactive Penpot | **not done, needs a person** | without a browser tab: the server starts, its plugin manifest is served, dendrite lists 5 `official_penpot_*` tools, `penpot_api_info` works, and `execute_code` gives a clear tool error that no plugin is connected. Drawing on the canvas was not tried |
+| 8. Interactive Penpot | **not tested, skipped by the user on 2026-12-26** | it needs a person with a browser tab. Checked without a tab: the server starts, its plugin manifest is served, dendrite lists 5 `official_penpot_*` tools, `penpot_api_info` works, and `execute_code` gives a clear tool error that no plugin is connected. Drawing on the canvas was not tried |
 
 ## Step 4 in detail
 
