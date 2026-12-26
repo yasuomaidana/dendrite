@@ -29,19 +29,10 @@ func rig(t *testing.T) (ix Indexer, log string) {
 	return Indexer{Core: core, Cache: &bind.Cache{Dir: t.TempDir()}}, log
 }
 
-func repoWith(t *testing.T, files map[string]string) string {
-	t.Helper()
-	root := t.TempDir()
-	for file, source := range files {
-		testkit.WriteFile(t, filepath.Join(root, file), source, 0o644)
-	}
-	return root
-}
-
 // TestExtract reads the asked languages only, skips build output and counts the files the extractor refuses.
 func TestExtract(t *testing.T) {
 	ix, _ := rig(t)
-	root := repoWith(t, map[string]string{"b/a_test.go": helperSource, "target/x_test.go": helperSource, "broken.go": "SYNTAX_ERROR",
+	root := testkit.Tree(t, map[string]string{"b/a_test.go": helperSource, "target/x_test.go": helperSource, "broken.go": "SYNTAX_ERROR",
 		"c.py": helperSource, "types.d.ts": helperSource})
 	got, err := Extract(context.Background(), ix.Core, root, []string{"go", "ts"})
 	testkit.Check(t, err)
@@ -64,7 +55,7 @@ func TestExtractErrors(t *testing.T) {
 	defer missing.Close()
 	t.Setenv(sidecar.EnvVar(coreclient.BinaryName), "")
 	t.Setenv("PATH", t.TempDir())
-	if _, err := Extract(ctx, missing, repoWith(t, map[string]string{"a.go": helperSource}), Langs); err == nil {
+	if _, err := Extract(ctx, missing, testkit.Tree(t, map[string]string{"a.go": helperSource}), Langs); err == nil {
 		t.Error("a missing extractor must fail")
 	}
 }
@@ -72,7 +63,7 @@ func TestExtractErrors(t *testing.T) {
 // TestIndexStoresTheChunksAndForgetsOldBindings indexes a repository whose cached binding would go stale.
 func TestIndexStoresTheChunksAndForgetsOldBindings(t *testing.T) {
 	ix, _ := rig(t)
-	root := repoWith(t, map[string]string{"a_test.go": helperSource})
+	root := testkit.Tree(t, map[string]string{"a_test.go": helperSource})
 	ix.Cache.Put(root, "log in", bind.Binding{Decision: bind.Reuse})
 	got := ix.Index(context.Background(), Repo{Name: "app", Root: root})
 	testkit.Equal(t, "error", got.Error, "")
@@ -87,7 +78,7 @@ func TestIndexStoresTheChunksAndForgetsOldBindings(t *testing.T) {
 func TestIndexSaysWhatWentWrong(t *testing.T) {
 	ix, log := rig(t)
 	ctx := context.Background()
-	root := repoWith(t, map[string]string{"a_test.go": helperSource})
+	root := testkit.Tree(t, map[string]string{"a_test.go": helperSource})
 	empty := ix.Index(ctx, Repo{Name: "docs", Root: t.TempDir()})
 	testkit.Equal(t, "a repository without tests is no error", empty.Error, "")
 	if _, err := os.Stat(log); err == nil {

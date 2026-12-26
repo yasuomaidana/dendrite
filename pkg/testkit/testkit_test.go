@@ -29,6 +29,16 @@ func TestRegularFileExists(t *testing.T) {
 	}
 }
 
+func TestTreeWritesEveryFile(t *testing.T) {
+	files := map[string]string{"a.txt": "one", "b/c.txt": "two"}
+	dir := Tree(t, files)
+	for name, want := range files {
+		got, err := os.ReadFile(filepath.Join(dir, name))
+		Check(t, err)
+		Equal(t, name, string(got), want)
+	}
+}
+
 func TestFreePortIsUsable(t *testing.T) {
 	if p := FreePort(t); p <= 0 || p > 65535 {
 		t.Fatalf("port = %d", p)

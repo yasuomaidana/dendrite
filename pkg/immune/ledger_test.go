@@ -144,7 +144,7 @@ func TestLedgerFailures(t *testing.T) {
 }
 
 func TestDigest(t *testing.T) {
-	skill := fixture(t, map[string]string{"SKILL.md": skillHead, "scripts/run.sh": "echo hi\n", ".git/HEAD": "ref: refs/heads/main\n"})
+	skill := testkit.Tree(t, map[string]string{"SKILL.md": skillHead, "scripts/run.sh": "echo hi\n", ".git/HEAD": "ref: refs/heads/main\n"})
 	first, err := immune.Digest(skill)
 	testkit.Check(t, err)
 	again, err := immune.Digest(skill)
@@ -202,7 +202,7 @@ echo '{"skill":{"name":"s"},"risk_assessment":{"score":0,"severity":"LOW"},"issu
 }
 
 func TestScanRefusesAScannerThatIsNotThePinnedVersion(t *testing.T) {
-	skill := fixture(t, map[string]string{"SKILL.md": skillHead})
+	skill := testkit.Tree(t, map[string]string{"SKILL.md": skillHead})
 	bin := versionedScanner(t, "2.12.0")
 	l := newLedger(t)
 	_, err := immune.Scanner{Bin: bin, Pin: "2.13.0", Ledger: &l}.Scan(context.Background(), skill)
@@ -220,7 +220,7 @@ func TestScanRefusesAScannerThatIsNotThePinnedVersion(t *testing.T) {
 // Every scan reaches the ledger with the digest of what was scanned; scanning unchanged content
 // again adds nothing, changed content adds a line.
 func TestScanRecordsEveryResultInTheLedger(t *testing.T) {
-	skill := fixture(t, map[string]string{"SKILL.md": skillHead})
+	skill := testkit.Tree(t, map[string]string{"SKILL.md": skillHead})
 	l := newLedger(t)
 	clock := time.Unix(1000, 0)
 	s := immune.Scanner{Bin: versionedScanner(t, "2.12.0"), Ledger: &l, Now: func() time.Time { clock = clock.Add(time.Minute); return clock }}
@@ -273,7 +273,7 @@ echo '{"skill":{"name":"s"},"risk_assessment":{"score":0,"severity":"LOW"},"issu
 // The model pass runs against the local endpoint when the environment names no provider, and
 // against the configured provider when it does; a static scan is never pointed anywhere.
 func TestScanModelPassUsesTheLocalEndpointWithoutAProvider(t *testing.T) {
-	skill := fixture(t, map[string]string{"SKILL.md": skillHead})
+	skill := testkit.Tree(t, map[string]string{"SKILL.md": skillHead})
 	local := &immune.LocalLLM{BaseURL: "http://127.0.0.1:8080/v1", Model: "qwen3"}
 	for name, tc := range map[string]struct {
 		provider string
