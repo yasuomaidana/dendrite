@@ -4,12 +4,15 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
 	"Dendrite/cmd/dendrite/internal/cli"
+	"Dendrite/cmd/dendrite/internal/planecli"
 	"Dendrite/pkg/testintel/bind"
 	"Dendrite/pkg/testintel/models"
+	"Dendrite/pkg/tracker/plane"
 
 	"github.com/spf13/cobra"
 )
@@ -21,6 +24,7 @@ func NewPlanCmd() *cobra.Command {
 		opts models.Options
 		root string
 		lang string
+		note string
 	)
 	cmd := &cobra.Command{
 		Use:   "plan <description>",
@@ -28,32 +32,56 @@ func NewPlanCmd() *cobra.Command {
 		Long: "Stage 1 breaks the description into given/when/then steps with the model fallback ladder\n" +
 			"(see `dendrite test models`). Stage 2 binds each step to a helper of the project's indexed test\n" +
 			"namespaces through the dendrite-rag sidecar: REUSE names the helper to import, CREATE_NEW the\n" +
-			"helper to write. Reuse the REUSE helpers; write helpers only for CREATE_NEW.",
-		Example: "dendrite test plan \"user logs in and sees the dashboard\"\n" +
+			"helper to write. A match is a suggestion: open the helper before you reuse it. Fill the\n" +
+			"namespaces first with `dendrite test index`.",
+		Example: "dendrite test plan --comment DEN-123 --lang go \"an expired token is refused\"\n" +
+			"dendrite test plan \"user logs in and sees the dashboard\"\n" +
 			"dendrite test plan --lang go --root ../service \"create an order and list it\"\n" +
 			"dendrite test plan --offline --json \"Given a user, when they log in, then they see the dashboard\"",
 		Args: cli.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			plan := bind.PlanOptions{Bind: bind.Options{Root: root, Lang: lang, Cache: bind.DefaultCache()}}
 			plan.Decompose.Models = opts
-			return runPlan(cmd.Context(), cmd.OutOrStdout(), args[0], plan)
+			result, err := bind.Plan(cmd.Context(), args[0], plan)
+			if err != nil {
+				return err
+			}
+			if err := printPlan(cmd.OutOrStdout(), result); err != nil || note == "" {
+				return err
+			}
+			return commentPlan(cmd.Context(), cmd.ErrOrStderr(), note, result)
 		},
 	}
 	cmd.Flags().StringVar(&root, "root", ".", "Project whose test helpers are searched")
 	cmd.Flags().StringVar(&lang, "lang", "", "Language of new helpers: go, rust or ts (default ts)")
 	cmd.Flags().BoolVar(&opts.Offline, "offline", false, "Never use gateway models")
 	cmd.Flags().BoolVar(&opts.NoLocal, "no-local", false, "Skip local models")
+	cmd.Flags().StringVar(&note, "comment", "", "Ticket to post the plan and its reuse rate on")
 	return cmd
 }
 
-func runPlan(ctx context.Context, out io.Writer, description string, opts bind.PlanOptions) error {
-	result, err := bind.Plan(ctx, description, opts)
-	if err != nil {
+// commentPlan posts the plan as a note on a ticket, so the reuse rate of real tests is on record.
+func commentPlan(ctx context.Context, status io.Writer, ticket string, result bind.PlanResult) error {
+	var table strings.Builder
+	_ = writePlan(&table, result) // a strings.Builder never fails
+	body := fmt.Sprintf("dendrite test plan %q\n%s", result.Description, table.String())
+	return planecli.PlaneRun(func(c *plane.Client) error {
+		if err := planecli.LifecycleIn(c, "").Comment(ctx, ticket, "note", body); err != nil {
+			return err
+		}
+		_, err := fmt.Fprintf(status, "[✓] Posted the plan on %s\n", ticket)
 		return err
-	}
+	})
+}
+
+func printPlan(out io.Writer, result bind.PlanResult) error {
 	if cli.Globals.JSON {
 		return cli.WriteJSON(out, result)
 	}
+	return writePlan(out, result)
+}
+
+func writePlan(out io.Writer, result bind.PlanResult) error {
 	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "STEP\tDECISION\tHELPER\tCONFIDENCE\t")
 	for _, b := range result.Binding.Bindings {
@@ -68,6 +96,9 @@ func runPlan(ctx context.Context, out io.Writer, description string, opts bind.P
 	}
 	if result.Binding.Degraded {
 		fmt.Fprintf(out, "DEGRADED (bind): %s\n", result.Binding.Reason)
+	}
+	if !slices.ContainsFunc(result.Binding.Bindings, func(b bind.Binding) bool { return len(b.Candidates) > 0 }) {
+		fmt.Fprintln(out, "no step has a candidate: if this project was never indexed, run `dendrite test index` in it first")
 	}
 	return nil
 }

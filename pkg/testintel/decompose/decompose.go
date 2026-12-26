@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"Dendrite/pkg/dotenv"
 	"Dendrite/pkg/llmchat"
 	"Dendrite/pkg/testintel/models"
 )
@@ -23,8 +24,12 @@ type Options struct {
 // ErrEmptyDescription is returned for a description with no text.
 var ErrEmptyDescription = errors.New("decompose: the description is empty")
 
-// Decompose breaks description into typed steps with the first rung of the generate ladder that answers.
+// Decompose breaks description into typed steps with the first rung of the generate ladder that answers. The
+// gateway lists its models only with its master key, which is looked up when opts.Models has none.
 func Decompose(ctx context.Context, description string, opts Options) (Result, error) {
+	if opts.Models.Key == "" {
+		opts.Models.Key = dotenv.Lookup(".", "LITELLM_MASTER_KEY")
+	}
 	return Run(ctx, description, models.Resolve(ctx, models.Generate, opts.Models), opts)
 }
 

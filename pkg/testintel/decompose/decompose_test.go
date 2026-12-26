@@ -155,6 +155,31 @@ func TestDecomposeWithNoModelAllowedSplits(t *testing.T) {
 	}
 }
 
+// TestDecomposeSendsTheGatewayKey runs against a gateway that lists and serves models only with its master key,
+// as the real one does: without the key every description fell through to the splitter.
+func TestDecomposeSendsTheGatewayKey(t *testing.T) {
+	const key = "test-master-key"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+key {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`{"data":[{"model_name":"gemini-flash","litellm_params":{"model":"gemini/flash"},` +
+				`"model_info":{"mode":"chat","input_cost_per_token":1e-7}}]}`))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []map[string]any{{"message": map[string]string{"content": good}}}})
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("LITELLM_PROXY_URL", srv.URL)
+	t.Setenv("LITELLM_MASTER_KEY", key)
+	got, err := Decompose(context.Background(), description, Options{Models: models.Options{NoLocal: true}})
+	if err != nil || got.ModelUsed != "gemini-flash" || got.Rung != models.RungGateway || len(got.Steps) != 2 {
+		t.Errorf("Decompose = %+v, %v; want the gateway model's 2 steps", got, err)
+	}
+}
+
 func TestClientDefaultsToTheGateway(t *testing.T) {
 	closedGateway(t)
 	c := Options{}.client("gemini-flash")

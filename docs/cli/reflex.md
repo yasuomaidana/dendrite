@@ -24,6 +24,7 @@ Postsynaptic Effectors & Actuation
 | :--- | :--- |
 | `auto` | Synthesize table-driven tests for a source file with a self-healing loop |
 | `eval` | Measure Test Intelligence on the gold set and calibrate the REUSE threshold of every rung |
+| `index` | Index the test helpers, specs and fixtures of this project and its synapse peers |
 | `models` | Show which model serves each Test Intelligence capability: local, gateway, then degraded |
 | `plan` | Plan a test: break a description into steps and bind each to an existing helper or a new one |
 | `run` | Run end-to-end tests with Playwright (--e2e) or a load test from a HAR with k6 (--load) |
@@ -79,6 +80,23 @@ dendrite test eval --rung gateway --paid-sample 30 --max-usd 0.05 --out /tmp/eva
 dendrite test eval --rung degraded --repo rag-rs=../dendrite-rag-rs
 ```
 
+### `dendrite reflex index`
+
+Index the test helpers, specs and fixtures of this project and its synapse peers
+
+```bash
+dendrite reflex index [flags]
+```
+
+| Flag | Description |
+| :--- | :--- |
+| `--repos` | More projects to index, by path |
+
+```bash
+dendrite test index
+dendrite test index --repos ../service,../web-app --json
+```
+
 ### `dendrite reflex models`
 
 Show which model serves each Test Intelligence capability: local, gateway, then degraded
@@ -108,12 +126,14 @@ dendrite reflex plan <description> [flags]
 
 | Flag | Description |
 | :--- | :--- |
+| `--comment` | Ticket to post the plan and its reuse rate on |
 | `--lang` | Language of new helpers: go, rust or ts (default ts) |
 | `--no-local` | Skip local models |
 | `--offline` | Never use gateway models |
 | `--root` | Project whose test helpers are searched (default: .) |
 
 ```bash
+dendrite test plan --comment DEN-123 --lang go "an expired token is refused"
 dendrite test plan "user logs in and sees the dashboard"
 dendrite test plan --lang go --root ../service "create an order and list it"
 dendrite test plan --offline --json "Given a user, when they log in, then they see the dashboard"

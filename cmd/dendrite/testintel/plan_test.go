@@ -8,11 +8,14 @@ import (
 
 	"Dendrite/cmd/dendrite/internal/cli"
 	"Dendrite/cmd/dendrite/internal/clitest"
+	"Dendrite/cmd/dendrite/internal/planecli"
+	"Dendrite/pkg/planesvc/planetest"
 	"Dendrite/pkg/rag/ragtest"
 	"Dendrite/pkg/sidecar"
 	"Dendrite/pkg/testintel/bind"
 	"Dendrite/pkg/testintel/models"
 	"Dendrite/pkg/testkit"
+	"Dendrite/pkg/tracker/plane"
 
 	"github.com/spf13/cobra"
 )
@@ -54,6 +57,9 @@ func TestPlanJSON(t *testing.T) {
 	testkit.Equal(t, "bindings", len(r.Binding.Bindings), 3)
 	testkit.Equal(t, "bind not degraded", r.Binding.Degraded, false)
 	testkit.NotContains(t, out, "DEGRADED")
+	cli.Globals.JSON = false
+	out, _ = planOutput(t, "plan", "--offline", "--no-local", "--root", t.TempDir(), "open the page")
+	testkit.Contains(t, out, "run `dendrite test index` in it first")
 }
 
 func TestPlanErrors(t *testing.T) {
@@ -64,8 +70,33 @@ func TestPlanErrors(t *testing.T) {
 	if code == 0 {
 		t.Error("an empty description must fail")
 	}
-	if runPlan(context.Background(), brokenWriter{}, gherkin, offlinePlan(t)) == nil {
+	result, err := bind.Plan(context.Background(), gherkin, offlinePlan(t))
+	testkit.Check(t, err)
+	if printPlan(brokenWriter{}, result) == nil {
 		t.Error("a failed write must be reported")
+	}
+}
+
+// TestPlanComment posts the table and the reuse rate on a ticket, and says when it cannot.
+func TestPlanComment(t *testing.T) {
+	board := planetest.NewBoard(t, map[string]string{"DEN-377": "In Progress"}) // builds before planEnv empties PATH
+	planEnv(t, "")
+	client, err := plane.NewClient(plane.Config{BaseURL: board.URL, WorkspaceSlug: planetest.BoardWorkspace, ProjectID: planetest.BoardProject,
+		DirectToken: "k"}, board.Client())
+	testkit.Check(t, err)
+	prev := planecli.NewPlaneClient
+	planecli.NewPlaneClient = func() (*plane.Client, error) { return client, nil }
+	t.Cleanup(func() { planecli.NewPlaneClient = prev })
+	args := []string{"plan", "--offline", "--no-local", "--root", t.TempDir(), gherkin, "--comment"}
+	out, code := planOutput(t, append(args, "DEN-377")...)
+	testkit.Equal(t, "exit", code, 0)
+	testkit.Contains(t, out, "[✓] Posted the plan on DEN-377")
+	comments := board.Comments("DEN-377")
+	testkit.Equal(t, "comments", len(comments), 1)
+	testkit.Contains(t, squeeze(comments[0].Text()), "[dendrite:note] dendrite test plan", gherkin, "REUSE loginAs", "reuse rate 33%")
+
+	if out, code := planOutput(t, append(args, "DEN-999")...); code == 0 {
+		t.Errorf("an unknown ticket must fail:\n%s", out)
 	}
 }
 
