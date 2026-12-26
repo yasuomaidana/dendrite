@@ -24,6 +24,7 @@ All notable changes to Dendrite are listed here. The format follows [Keep a Chan
 
 ### Fixed
 
+- **`dendrite test plan` without a model searches every check once (DEN-1133):** the rule splitter repeats a step's words as its check, and both were sent to the search ("its background is ... its background is ..."). A check that only repeats the step is now left out; one that says something else is still used.
 - **Design links survive writers at the same time (DEN-1105):** `cortex design connect`, `chronos design link` and the canvas commands change `.dendrite/canvas_relations.json` under a lock and replace it in one step. Before, two of them at once could lose a link.
 - **The Penpot client takes the token out of Penpot's own error text (DEN-1105):** an answer that repeated the request was printed with the token.
 - **How to store the Penpot token (DEN-1105):** the guide named `soma secrets set`, which does not exist. It now gives `read -rs T && dendrite soma secrets ensure --set PENPOT_ACCESS_TOKEN="$T"`, which also keeps the token out of the shell's history.
