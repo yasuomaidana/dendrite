@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"time"
 
 	"Dendrite/pkg/fsutil"
@@ -28,15 +29,17 @@ type Entry struct {
 	ScannerVersion string    `json:"scanner_version"`
 	LLM            bool      `json:"llm,omitempty"`
 	// Decision is DecisionAllowed on the entry that records a person accepting a held scan, with
-	// the Reason they gave.
-	Decision string `json:"decision,omitempty"`
-	Reason   string `json:"reason,omitempty"`
+	// the Reason they gave, and DecisionShipped on a held scan that Dendrite's list accepts, with the
+	// list's reason and the Accepted findings.
+	Decision string  `json:"decision,omitempty"`
+	Reason   string  `json:"reason,omitempty"`
+	Accepted []Issue `json:"accepted,omitempty"`
 }
 
 // same reports whether o records the same scan result as e, whenever each was taken.
 func (e Entry) same(o Entry) bool {
 	e.Time, o.Time = time.Time{}, time.Time{}
-	return e == o
+	return reflect.DeepEqual(e, o)
 }
 
 // Ledger is the append-only JSON-lines record of skill scans. Every change is made under a file

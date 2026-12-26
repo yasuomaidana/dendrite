@@ -27,6 +27,9 @@ type Report struct {
 	Severity string  `json:"severity"`
 	Verdict  Verdict `json:"verdict"`
 	Issues   []Issue `json:"issues"`
+	// Decision is DecisionShipped when Dendrite's list accepts the held scan, with the list's Reason.
+	Decision string `json:"decision,omitempty"`
+	Reason   string `json:"reason,omitempty"`
 }
 
 // rawReport is the part of SkillSpector's JSON report the gate reads.

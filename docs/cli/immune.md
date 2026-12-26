@@ -60,6 +60,11 @@ dendrite immune scan <skill-path> [flags]
 | `--hold-max` | highest score that is held; above it is quarantined (default: immune.hold_max of the directives) (default: 50) |
 | `--llm` | also run the scanner's model pass |
 
+```bash
+dendrite immune scan .claude/skills/my-skill
+dendrite immune scan .agents/skills/dendrite-design   # shipped by Dendrite: held, accepted by its list, no `allow` needed
+```
+
 ### `dendrite immune update`
 
 Install the pinned SkillSpector version, or the latest when none is pinned
