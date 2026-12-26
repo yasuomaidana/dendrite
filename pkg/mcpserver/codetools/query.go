@@ -6,9 +6,9 @@ import (
 	"Dendrite/pkg/query/slice"
 	"Dendrite/pkg/query/swap"
 	"Dendrite/pkg/query/transpile"
-	"Dendrite/pkg/statedir"
 	"context"
 	"fmt"
+	"sync"
 
 	. "Dendrite/pkg/mcpserver"
 )
@@ -22,8 +22,13 @@ var DefaultMCPQuerySlicer sliceRunner = slice.NewIntentSlicer()
 var defaultMCPSwapper = swap.NewSubsystemSwapper()
 var defaultMCPTranspiler = transpile.NewRustTranspiler()
 var defaultMCPFuser = fuse.NewArchitectureFuser()
-var defaultMCPReuseAuditor = reuse.NewAuditor(nil, nil, statedir.Resolve(".dendrite/pool.json"))
-var DefaultMCPRefMgr = reuse.NewRefManager(".dendrite/refs.json")
+
+// defaultMCPReuseAuditor and DefaultMCPRefMgr are built by the first tool that needs them, because finding the
+// project's state directory asks git.
+var (
+	defaultMCPReuseAuditor = sync.OnceValue(func() *reuse.Auditor { return reuse.NewAuditor(nil, nil, "") })
+	DefaultMCPRefMgr       = sync.OnceValue(func() *reuse.RefManager { return reuse.NewRefManager("") })
+)
 
 func registerQueryTools(s *Server, deps Dependencies) {
 	// 31. dendrite_query_slice
@@ -271,7 +276,7 @@ func queryReuseAuditHandler() ToolHandler {
 			Intent:     intent,
 		}
 
-		res, err := defaultMCPReuseAuditor.AuditReuse(ctx, req)
+		res, err := defaultMCPReuseAuditor().AuditReuse(ctx, req)
 		if err != nil {
 			return ErrorResult("[-] 3-Tier library reuse audit failed: %v", err), nil
 		}
@@ -285,7 +290,7 @@ func queryReuseAuditHandler() ToolHandler {
 // refListHandler handles the dendrite_ref_list tool.
 func refListHandler() ToolHandler {
 	return func(ctx context.Context, args map[string]interface{}) (*CallToolResult, error) {
-		refs, err := DefaultMCPRefMgr.ListRefs()
+		refs, err := DefaultMCPRefMgr().ListRefs()
 		if err != nil {
 			return ErrorResult("[-] Failed to list refs: %v", err), nil
 		}
@@ -326,7 +331,7 @@ func refAddHandler() ToolHandler {
 			License:      lic,
 		}
 
-		if err := DefaultMCPRefMgr.AddRef(ref); err != nil {
+		if err := DefaultMCPRefMgr().AddRef(ref); err != nil {
 			return ErrorResult("[-] Failed to register ref: %v", err), nil
 		}
 

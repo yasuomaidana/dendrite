@@ -21,9 +21,20 @@ type PoolManager struct {
 	configFile string
 	scanner    *ManifestScanner
 	config     PoolConfig
+	// loadErr is why the last Load failed. Until a Load succeeds nothing is changed or saved, because config
+	// does not hold the entries of the file and saving it would lose them.
+	loadErr error
 }
 
-// NewPoolManager initializes a pool manager pointing to a specified or default config file.
+// OpenPool is NewPoolManager for callers that must know when the config file cannot be read: a pool that does not
+// exist yet opens empty, a malformed one is an error.
+func OpenPool(configFile string) (*PoolManager, error) {
+	pm := NewPoolManager(configFile)
+	return pm, pm.loadErr
+}
+
+// NewPoolManager initializes a pool manager pointing to a specified or default config file. When that file cannot
+// be read the pool looks empty, and Add, Remove and Save return the reason.
 func NewPoolManager(configFile string) *PoolManager {
 	if configFile == "" {
 		configFile = DefaultPoolConfigFile
@@ -45,7 +56,12 @@ func NewPoolManager(configFile string) *PoolManager {
 func (pm *PoolManager) Load() error {
 	pm.mu.Lock()
 	defer pm.mu.Unlock()
+	pm.loadErr = pm.read()
+	return pm.loadErr
+}
 
+// read is Load for a caller that holds the lock.
+func (pm *PoolManager) read() error {
 	if !exists(pm.configFile) {
 		return nil
 	}
@@ -57,7 +73,7 @@ func (pm *PoolManager) Load() error {
 
 	var cfg PoolConfig
 	if err := json.Unmarshal(data, &cfg); err != nil {
-		return fmt.Errorf("%w: %v", ErrManifestMalformed, err)
+		return fmt.Errorf("%w: %s: %v", ErrManifestMalformed, pm.configFile, err)
 	}
 
 	pm.config = cfg
@@ -68,6 +84,9 @@ func (pm *PoolManager) Load() error {
 func (pm *PoolManager) Save() error {
 	pm.mu.Lock()
 	defer pm.mu.Unlock()
+	if pm.loadErr != nil {
+		return pm.loadErr
+	}
 
 	dir := filepath.Dir(pm.configFile)
 	if dir != "" && dir != "." {
@@ -98,6 +117,9 @@ func (pm *PoolManager) Save() error {
 func (pm *PoolManager) Add(dirs ...string) ([]ProjectInfo, error) {
 	pm.mu.Lock()
 	defer pm.mu.Unlock()
+	if pm.loadErr != nil {
+		return nil, pm.loadErr
+	}
 
 	existingPaths := make(map[string]bool)
 	existingNames := make(map[string]bool)
@@ -139,6 +161,9 @@ func (pm *PoolManager) Add(dirs ...string) ([]ProjectInfo, error) {
 func (pm *PoolManager) Remove(nameOrPath string) error {
 	pm.mu.Lock()
 	defer pm.mu.Unlock()
+	if pm.loadErr != nil {
+		return pm.loadErr
+	}
 
 	idx := -1
 	for i, p := range pm.config.Projects {
