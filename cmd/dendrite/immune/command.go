@@ -99,6 +99,8 @@ func newImmuneScanCmd() *cobra.Command {
 			".claude/skills/ or .agents/skills/ may be changed or committed.\n" +
 			"A held scan of a skill that Dendrite itself ships passes (exit 0) when the list compiled into Dendrite\n" +
 			"accepts its exact content and every finding; the output and the ledger then give the reason.",
+		Example: "dendrite immune scan .claude/skills/my-skill\n" +
+			"dendrite immune scan .agents/skills/dendrite-design   # shipped by Dendrite: held, accepted by its list, no `allow` needed",
 		Args: cli.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			o, err := immuneSettings(cmd, o)
