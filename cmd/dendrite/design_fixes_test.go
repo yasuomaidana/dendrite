@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"Dendrite/pkg/env/bootstrap/skills"
 	"Dendrite/pkg/testkit"
 	"Dendrite/pkg/ui/penpot/penpottest"
 	"Dendrite/pkg/ui/penpot/rpc"
@@ -44,4 +45,14 @@ func TestTheFixesOfTheDesignDoctorAreCommands(t *testing.T) {
 		}
 	}
 	testkit.Equal(t, "the fixes name commands", commands > 10, true)
+}
+
+// An agent runs what the skill says. Three commands come with DEN-951; the skill says how to work without them.
+func TestTheDesignSkillNamesOnlyCommandsThatExist(t *testing.T) {
+	text := strings.ReplaceAll(skills.DesignText, "dendrite test --help", "") // the help of a group is fine
+	for _, later := range []string{"dendrite test plan", "dendrite test run", "dendrite test index"} {
+		testkit.Contains(t, text, later)
+		text = strings.ReplaceAll(text, later, "")
+	}
+	testkit.Equal(t, "the skill names commands", commandsIn(t, text) > 10, true)
 }
