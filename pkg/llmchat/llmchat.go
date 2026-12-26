@@ -31,14 +31,18 @@ type Client struct {
 	HTTP *http.Client
 	// JSON asks the gateway to answer with a JSON object. The answer must then be an object, not an array.
 	JSON bool
+	// Schema, when set, asks for a JSON object that follows this JSON Schema (response_format json_schema:
+	// constrained decoding on engines that support it). It implies JSON.
+	Schema json.RawMessage
 }
 
 // Complete asks the model at temperature 0 and returns its answer. With JSON set it asks the gateway for a JSON
 // object (response_format); a gateway or model that refuses the option (HTTP 400 or 422) is asked again without
 // it, so the option never makes a working call fail.
 func (c Client) Complete(ctx context.Context, system, user string) (string, error) {
-	answer, status, err := c.post(ctx, system, user, c.JSON)
-	if c.JSON && (status == http.StatusBadRequest || status == http.StatusUnprocessableEntity) {
+	jsonMode := c.JSON || len(c.Schema) > 0
+	answer, status, err := c.post(ctx, system, user, jsonMode)
+	if jsonMode && (status == http.StatusBadRequest || status == http.StatusUnprocessableEntity) {
 		answer, _, err = c.post(ctx, system, user, false)
 	}
 	return answer, err
@@ -49,7 +53,7 @@ func (c Client) post(ctx context.Context, system, user string, jsonMode bool) (s
 	payload := map[string]any{"model": c.Model, "temperature": 0, "messages": []map[string]string{
 		{"role": "system", "content": system}, {"role": "user", "content": user}}}
 	if jsonMode {
-		payload["response_format"] = map[string]string{"type": "json_object"}
+		payload["response_format"] = c.responseFormat()
 	}
 	body, _ := json.Marshal(payload)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.URL, bytes.NewReader(body))
@@ -84,6 +88,14 @@ func (c Client) post(ctx context.Context, system, user string, jsonMode bool) (s
 		return "", resp.StatusCode, errors.New("the gateway sent no answer")
 	}
 	return chat.Choices[0].Message.Content, resp.StatusCode, nil
+}
+
+// responseFormat is a json_schema format when the client has a schema, a plain JSON object format otherwise.
+func (c Client) responseFormat() any {
+	if len(c.Schema) == 0 {
+		return map[string]string{"type": "json_object"}
+	}
+	return map[string]any{"type": "json_schema", "json_schema": map[string]any{"name": "answer", "schema": c.Schema, "strict": true}}
 }
 
 // preferLocalModel is a seam for the choice of the model.

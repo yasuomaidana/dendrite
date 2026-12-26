@@ -41,6 +41,16 @@ func RegularFile(t T) string {
 	return p
 }
 
+// Tree writes files, by relative path, into a fresh temporary directory and returns it.
+func Tree(t T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, content := range files {
+		WriteFile(t, filepath.Join(dir, name), content, 0o644)
+	}
+	return dir
+}
+
 // listen is net.Listen; the tests replace it to reach the failure.
 var listen = net.Listen
 
