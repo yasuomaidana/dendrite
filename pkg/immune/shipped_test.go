@@ -31,6 +31,7 @@ const (
 type shippedCase struct {
 	dir, text, name, findings string
 	score                     int
+	thresholds                immune.Thresholds // the zero value means the default bands
 	extra                     func(t *testing.T, skill string)
 }
 
@@ -60,7 +61,7 @@ cat > "$6" <<'REPORT'
 `+string(report)+`
 REPORT`)
 	ledger := immune.LedgerFor(skill)
-	r, err = immune.Scanner{Bin: bin, Ledger: &ledger}.Scan(context.Background(), skill)
+	r, err = immune.Scanner{Bin: bin, Ledger: &ledger, Thresholds: c.thresholds}.Scan(context.Background(), skill)
 	testkit.Check(t, err)
 	return r, skill, immune.Gate{}.CheckStaged(top)
 }
@@ -135,12 +136,35 @@ func TestAnythingElseThanTheShippedSkillIsHeld(t *testing.T) {
 	}
 }
 
+// A score that Dendrite's own bands quarantine is never accepted, whatever bands the scan was given:
+// `--hold-max` or the directive immune.hold_max can turn such a scan into a held one.
 func TestTheShippedListNeverAcceptsAQuarantinedSkill(t *testing.T) {
+	for name, tc := range map[string]struct {
+		score      int
+		thresholds immune.Thresholds
+		refusal    string
+	}{
+		"quarantined by the default bands":         {51, immune.Thresholds{}, "it is quarantined (score 51)"},
+		"held only because hold-max was raised":    {90, immune.Thresholds{ApproveMax: 20, HoldMax: 100}, "it is held (score 90) until a person decides"},
+		"just above the default band, hold-max 99": {51, immune.Thresholds{ApproveMax: 20, HoldMax: 99}, "it is held (score 51) until a person decides"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := approvedCase()
+			c.score, c.thresholds = tc.score, tc.thresholds
+			r, _, gate := c.scanStaged(t)
+			refused(t, gate, tc.refusal)
+			testkit.Equal(t, "decision", r.Decision, "")
+		})
+	}
+}
+
+// The highest score of the default hold band is still accepted: the list changes no band.
+func TestTheShippedListAcceptsTheWholeDefaultHoldBand(t *testing.T) {
 	c := approvedCase()
-	c.score = 51
+	c.score = immune.DefaultThresholds.HoldMax
 	r, _, gate := c.scanStaged(t)
-	refused(t, gate, "it is quarantined (score 51)")
-	testkit.Equal(t, "decision", r.Decision, "")
+	testkit.Check(t, gate)
+	testkit.Equal(t, "decision", r.Decision, immune.DecisionShipped)
 }
 
 // The gate asks the list itself: a ledger line that only claims the approval, or a link added

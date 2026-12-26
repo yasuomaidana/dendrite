@@ -14,7 +14,7 @@ git commit -m "add the design skill"
 One scan covers every copy with the same content. The other skills of `soma prepare` need a scan too.
 
 - **An entry** holds the skill's name, the SHA-256 digest of its content, the accepted findings, the reason, and who approved it and when. The scan prints the reason, and the ledger keeps it with `"decision":"shipped"` and the accepted findings.
-- **Anything else is held as before:** one changed character, CRLF line endings, an added file or link, another directory or skill name, or a finding that is not in the entry, for example from a newer scanner. A quarantined skill is never accepted.
+- **Anything else is held as before:** one changed character, CRLF line endings, an added file or link, another directory or skill name, or a finding that is not in the entry, for example from a newer scanner. A quarantined skill is never accepted, and neither is a score above 50 that `--hold-max` or the directive `immune.hold_max` turned into a held one.
 - **The list changes only in a reviewed pull request.** No command, flag, environment variable, directive or file of a repository adds to it. `immune allow` writes only the ledger of your repository.
 - **The gate asks the list again at each commit,** so a line in the ledger that only claims the approval clears nothing.
 - **Scanned with an older Dendrite?** Then the ledger has no approval yet: scan again. A decision you recorded with `immune allow` stays valid.

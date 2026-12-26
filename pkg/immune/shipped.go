@@ -65,9 +65,10 @@ func (s ShippedSkill) accepts(findings []Issue) bool {
 
 // shippedApproval finds the list's entry for the skill in dir, given its latest scan e. The scan must
 // be held, never quarantined; the directory, the scanned name and the content must be the entry's; and
-// the scan may hold no finding outside it.
+// the scan may hold no finding outside it. A score above Dendrite's own hold band is refused even when
+// the scan was given wider bands (`--hold-max`, immune.hold_max), which would call it held.
 func shippedApproval(dir string, e Entry, findings []Issue) (ShippedSkill, bool) {
-	if e.Verdict != Hold || filepath.Base(dir) != e.Skill || !onlyRegularFiles(dir) {
+	if e.Verdict != Hold || e.Score > DefaultThresholds.HoldMax || filepath.Base(dir) != e.Skill || !onlyRegularFiles(dir) {
 		return ShippedSkill{}, false
 	}
 	for _, s := range shippedSkills {
