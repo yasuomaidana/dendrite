@@ -81,14 +81,22 @@ type Options struct {
 	Cache *Cache
 }
 
-// StepText is how a typed step is sent for binding: keyword, action and target, then what it checks.
+// StepText is how a typed step is sent for binding: keyword, action and target, then what it checks. A check that
+// only repeats the action and the target is left out: the rule splitter writes every check that way, and said twice
+// its words would count twice in the search.
 func StepText(s decompose.Step) string {
-	parts := []string{s.Keyword, s.Action, s.Target.Name}
-	if s.ExpectedAssertion != "" {
-		parts = append(parts, s.ExpectedAssertion)
+	said, check := squeeze(s.Action+" "+s.Target.Name), squeeze(s.ExpectedAssertion)
+	if check != "" && strings.EqualFold(said, check+" "+check) {
+		said = check // a check of one word is the splitter's action and its target
 	}
-	return strings.Join(strings.Fields(strings.Join(parts, " ")), " ")
+	if strings.EqualFold(said, check) {
+		check = ""
+	}
+	return squeeze(s.Keyword + " " + said + " " + check)
 }
+
+// squeeze makes every run of white space one space.
+func squeeze(text string) string { return strings.Join(strings.Fields(text), " ") }
 
 // sidecarReport is the `test_rag.bind` answer.
 type sidecarReport struct {
