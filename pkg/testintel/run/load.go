@@ -51,12 +51,8 @@ func RunLoad(ctx context.Context, opts LoadOptions) (LoadResult, error) {
 		return LoadResult{}, err
 	}
 	script := filepath.Join(opts.Dir, "script.js")
-	convert, err := npmlauncher.Command(ctx, HARToK6, opts.HAR, "-o", script)
-	if err != nil {
+	if err := convert(ctx, opts.HAR, script); err != nil {
 		return LoadResult{}, fmt.Errorf("har-to-k6: %w", err)
-	}
-	if out, err := convert.CombinedOutput(); err != nil {
-		return LoadResult{}, fmt.Errorf("har-to-k6: %v: %s", err, tail(string(out)))
 	}
 	wrapper := filepath.Join(opts.Dir, "load.js")
 	if err := os.WriteFile(wrapper, []byte(wrap(opts)), 0o644); err != nil {
@@ -66,7 +62,7 @@ func RunLoad(ctx context.Context, opts LoadOptions) (LoadResult, error) {
 	cmd := exec.CommandContext(ctx, orDefault(opts.K6, "k6"), "run", "--quiet", "--summary-export", summary, wrapper)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	err = cmd.Run()
+	err := cmd.Run()
 	var exit *exec.ExitError
 	if err != nil && !(errors.As(err, &exit) && exit.ExitCode() == thresholdsExit) {
 		return LoadResult{}, fmt.Errorf("k6 run: %v: %s", err, tail(stderr.String()))
@@ -80,6 +76,18 @@ func RunLoad(ctx context.Context, opts LoadOptions) (LoadResult, error) {
 		r.OK = r.OK && ok
 	}
 	return r, nil
+}
+
+// convert writes the k6 script of a HAR.
+func convert(ctx context.Context, har, script string) error {
+	cmd, err := npmlauncher.Command(ctx, HARToK6, har, "-o", script)
+	if err != nil {
+		return err
+	}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("%w: %s", err, tail(string(out)))
+	}
+	return nil
 }
 
 // wrap is the script k6 runs: the converted default function with the run's options and thresholds.
