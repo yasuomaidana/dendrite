@@ -173,6 +173,9 @@ func TestNameKeyIsTheSameInEveryNotation(t *testing.T) {
 	for want, names := range map[string][]string{
 		"coloronprimary": {"color.on-primary", "--color-on-primary", "Color/OnPrimary"},
 		"iconbutton2":    {"IconButton2", "icon-button-2", "Icon Button 2"},
+		"space1-5":       {"space.1-5", "--space-1-5", "Space/1.5", "space 1 - 5"},
+		"space15":        {"space.15", "--space-15", "Space15"},
+		"text2xl":        {"text.2xl", "--text-2-xl", "Text2XL"},
 		"größe":          {"Größe", "GRÖßE"},
 		"":               {"", "--"},
 	} {

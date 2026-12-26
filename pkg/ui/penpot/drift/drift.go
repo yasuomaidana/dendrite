@@ -38,6 +38,10 @@ type Report struct {
 	Incomplete bool `json:"incomplete,omitempty"`
 
 	dir string // left out of the paths in notes
+	// compared are the tokens and props this check says something about ("token color.primary").
+	compared []string
+	// designUnread means that a linked design is missing, and nothing says which names were in it.
+	designUnread bool
 }
 
 // readTimeout bounds reading the designs of one ticket.
@@ -68,7 +72,9 @@ func Check(ctx context.Context, dir string, links []design.Link, open func() (de
 	c := comparison{src: src, rep: rep, design: map[string]string{}, code: map[string]string{}}
 	c.tokens(wanted)
 	c.components(wanted)
+	c.unclearNames()
 	rep.Differences = c.differences()
+	rep.compared = c.compared()
 	return rep
 }
 
@@ -90,6 +96,7 @@ func (r *Report) readDesigns(ctx context.Context, links []design.Link, open func
 	const failed = "Penpot design not read: %s"
 	caller, err := open()
 	if err != nil {
+		r.designUnread = true
 		r.unread(failed, err)
 		return nil
 	}
@@ -102,6 +109,7 @@ func (r *Report) readDesigns(ctx context.Context, links []design.Link, open func
 		if !seen {
 			file, err := design.Read(ctx, caller, l.FileID)
 			if err != nil {
+				r.designUnread = true
 				r.unread(failed, err)
 			} else {
 				in = &linked{file: file}
@@ -113,6 +121,7 @@ func (r *Report) readDesigns(ctx context.Context, links []design.Link, open func
 			continue
 		}
 		if err := in.add(l); err != nil {
+			r.designUnread = true
 			r.unread(failed, err)
 		}
 	}
@@ -141,6 +150,10 @@ type comparison struct {
 	src          code
 	rep          *Report
 	design, code map[string]string
+	// unclear are the names of the design that may be more than one name of the code.
+	unclear []string
+	// dangling are the tokens whose value in the code is a var() of a property the code does not define.
+	dangling []string
 }
 
 // add records a pair. The same name in two Penpot files keeps the one that differs.
@@ -163,6 +176,18 @@ func (c *comparison) differences() []Difference {
 		out = append(out, Difference{Kind: kind, Name: design.OneLine(name), Design: design.OneLine(c.design[key]), Code: design.OneLine(coded)})
 	}
 	slices.SortFunc(out, func(a, b Difference) int { return strings.Compare(a.Kind+" "+a.Name, b.Kind+" "+b.Name) })
+	return out
+}
+
+// compared are the names this check has a result for. While a linked design is missing, agreement proves nothing: the
+// missing file may define the same name with another value.
+func (c *comparison) compared() (out []string) {
+	for key, designed := range c.design {
+		if coded, ok := c.code[key]; !c.rep.designUnread || !ok || coded != designed {
+			kind, name, _ := strings.Cut(key, " ")
+			out = append(out, kind+" "+design.OneLine(name)) // as in Difference
+		}
+	}
 	return out
 }
 

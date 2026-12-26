@@ -286,20 +286,20 @@ func (l *Lifecycle) post(ctx context.Context, ticket, kind, body string, c Claim
 
 var keptMarker = regexp.MustCompile(`^\s*(?:<[^>]*>\s*)*\[dendrite:([a-z]+) ([0-9a-f]+)\]`)
 
-// KeptComment finds the comment of a kind that KeepComment keeps on a ticket, and its mark; both are empty when there
-// is none.
-func (l *Lifecycle) KeptComment(ctx context.Context, ticket, kind string) (id, mark string, err error) {
+// KeptComment finds the comment of a kind that KeepComment keeps on a ticket, and its mark and its text; all are empty
+// when there is none.
+func (l *Lifecycle) KeptComment(ctx context.Context, ticket, kind string) (id, mark, text string, err error) {
 	comments, err := l.Board.Svc.Comments(ctx, l.Board.Client, ticket)
 	if err != nil {
-		return "", "", fmt.Errorf("read the comments of %s: %w", ticket, err)
+		return "", "", "", fmt.Errorf("read the comments of %s: %w", ticket, err)
 	}
 	for _, c := range comments {
 		// Only tags may come before the marker: a comment that quotes one is somebody else's.
 		if m := keptMarker.FindStringSubmatch(c.CommentHTML); m != nil && m[1] == kind {
-			id, mark = c.ID, m[2]
+			id, mark, text = c.ID, m[2], plainText(c.CommentHTML)
 		}
 	}
-	return id, mark, nil
+	return id, mark, text, nil
 }
 
 // KeepComment replaces the comment id of a ticket, or adds one when id is empty. The mark says what the comment

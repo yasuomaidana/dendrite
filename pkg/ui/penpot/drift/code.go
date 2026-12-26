@@ -10,19 +10,22 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
 // definition is one value the code gives a custom property.
-type definition struct{ value, file string }
+type definition struct{ name, value, file string }
 
 // code is what the design is compared with.
 type code struct {
 	dir string
-	// props are the CSS custom properties by design.NameKey.
-	props map[string][]definition
-	// files are the Svelte and React files by the design.NameKey of the component they are named after.
-	files map[string][]string
+	// props are the CSS custom properties by name, without the --.
+	props     map[string][]definition
+	propNames names
+	// files are the Svelte and React files by the component they are named after.
+	files     map[string][]string
+	fileNames names
 	// unread are the style files that could not be read.
 	unread []error
 }
@@ -32,7 +35,7 @@ var sources = []string{"*.css", "*.scss", "*.less", "*.svelte", "*.vue", "*.tsx"
 
 // readCode reads the style and component files git knows in dir, ignored files left out.
 func readCode(ctx context.Context, dir string) (code, error) {
-	c := code{dir: dir, props: map[string][]definition{}, files: map[string][]string{}}
+	c := code{dir: dir, props: map[string][]definition{}, propNames: names{}, files: map[string][]string{}, fileNames: names{}}
 	args := append([]string{"-C", dir, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"}, sources...)
 	out, err := exec.CommandContext(ctx, "git", args...).Output()
 	if err != nil {
@@ -58,7 +61,8 @@ func (c *code) addComponent(name string) {
 	if base == "index" {
 		base = filepath.Base(filepath.Dir(name))
 	}
-	c.files[design.NameKey(base)] = append(c.files[design.NameKey(base)], name)
+	c.fileNames.add(base)
+	c.files[base] = append(c.files[base], name)
 }
 
 var (
@@ -81,8 +85,8 @@ func (c *code) addStyles(name string) {
 	// One ; cannot both end a match and start the next, so each declaration gets a line of its own.
 	text := strings.ReplaceAll(cssComment.ReplaceAllString(string(data), ""), ";", ";\n")
 	for _, m := range property.FindAllStringSubmatch(text, -1) {
-		key := design.NameKey(m[1])
-		c.props[key] = append(c.props[key], definition{value: strings.TrimSpace(m[2]), file: name})
+		c.propNames.add(m[1])
+		c.props[m[1]] = append(c.props[m[1]], definition{name: m[1], value: strings.TrimSpace(m[2]), file: name})
 	}
 }
 
@@ -96,7 +100,7 @@ func (c code) expand(value string, budget *int) []string {
 	if at == nil || *budget <= 0 {
 		return []string{value}
 	}
-	defs := c.props[design.NameKey(value[at[2]:at[3]])]
+	defs := c.props[value[at[2]:at[3]]] // CSS knows only the exact name
 	if len(defs) == 0 && at[4] >= 0 {
 		defs = []definition{{value: value[at[4]:at[5]]}}
 	}
@@ -107,6 +111,36 @@ func (c code) expand(value string, budget *int) []string {
 	for _, d := range defs {
 		*budget--
 		out = append(out, c.expand(value[:at[0]]+d.value+value[at[1]:], budget)...)
+	}
+	return out
+}
+
+// dangling are the var() references in the values of a property that name no property of the code and have no
+// fallback, each once, with the name the code has that looks like it.
+func (c code) dangling(coded []definition) (out []string) {
+	for _, d := range coded {
+		budget := maxExpansions
+		for _, value := range c.expand(d.value, &budget) {
+			for _, ref := range c.unknownRefs(value) {
+				text := fmt.Sprintf("var(--%s) in %s", ref, d.file)
+				if like := c.propNames[design.NameKey(ref)]; len(like) > 0 {
+					text += "; the code has --" + strings.Join(like, ", --")
+				}
+				if !slices.Contains(out, text) {
+					out = append(out, text)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// unknownRefs are the properties a value refers to that the code does not define, fallbacks left out.
+func (c code) unknownRefs(value string) (out []string) {
+	for _, at := range varRef.FindAllStringSubmatchIndex(value, -1) {
+		if name := value[at[2]:at[3]]; len(c.props[name]) == 0 && at[4] < 0 {
+			out = append(out, name)
+		}
 	}
 	return out
 }

@@ -201,6 +201,11 @@ var (
 	lineBreak     = regexp.MustCompile(`(?i)<br\s*/?>|</p>`)
 )
 
+// plainText is the text of a comment, with its lines.
+func plainText(commentHTML string) string {
+	return strings.TrimSpace(html.UnescapeString(htmlTags.ReplaceAllString(lineBreak.ReplaceAllString(commentHTML, "\n"), "")))
+}
+
 // Comments lists the comments of a ticket, oldest first, optionally only those of one dendrite kind and only
 // the last n (0 means all).
 func (l *Lifecycle) Comments(ctx context.Context, ref, kind string, last int) ([]CommentView, error) {
@@ -211,7 +216,7 @@ func (l *Lifecycle) Comments(ctx context.Context, ref, kind string, last int) ([
 	}
 	var out []CommentView
 	for _, c := range rows {
-		text := strings.TrimSpace(html.UnescapeString(htmlTags.ReplaceAllString(lineBreak.ReplaceAllString(c.CommentHTML, "\n"), "")))
+		text := plainText(c.CommentHTML)
 		v := CommentView{ID: c.ID, Created: c.CreatedAt, Text: text}
 		if m := commentMarker.FindStringSubmatch(text); m != nil {
 			v.Kind = m[1]
