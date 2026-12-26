@@ -2,6 +2,7 @@ package soma
 
 import (
 	"Dendrite/cmd/dendrite/internal/cli"
+	"Dendrite/pkg/testkit"
 	"os"
 	"path/filepath"
 	"strings"
@@ -80,4 +81,22 @@ func TestPlexus_SwitchAndSplitFailures(t *testing.T) {
 	if _, code := cliOutput(t, "plexus", "split", "--from", dir, "--module", "nope", "--name", "x", "--target-dir", filepath.Join(dir, "out")); code != cli.ExitError {
 		t.Errorf("split of a missing module: exit %d", code)
 	}
+}
+
+func TestPlexusKeepsAMalformedPool(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv("DENDRITE_STATE_DIR", state)
+	const broken = `{"projects":[{"name":"kept","path":"/kept"},]}`
+	file := filepath.Join(state, "pool.json")
+	testkit.WriteFile(t, file, broken, 0o644)
+	member := writeGoModule(t, t.TempDir(), "core", "")
+	for _, args := range [][]string{{"add", member}, {"rm", "kept"}, {"list"}, {"resolve"}} {
+		out, code := cliOutput(t, append([]string{"plexus"}, args...)...)
+		if code != cli.ExitError {
+			t.Errorf("%v: exit %d, want an error", args, code)
+		}
+		testkit.Contains(t, out, file, "invalid character")
+	}
+	got := string(testkit.Build(t, func() ([]byte, error) { return os.ReadFile(file) }))
+	testkit.Equal(t, "pool.json", got, broken)
 }
