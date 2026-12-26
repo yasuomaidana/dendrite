@@ -1,10 +1,8 @@
 package agentjobs
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +11,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"Dendrite/pkg/agentjobs/procgroup"
 )
 
 // agent.log must fill while agy runs, not when it ends, and agy must be told where to write its own log.
@@ -115,7 +115,7 @@ exit 0
 			t.Fatalf("code = %d, conversation = %q, err = %v\n%s", code, conv, err, logTail)
 		}
 		final, _ := os.ReadFile(d.Ledger.AgentLogPath(job.ID))
-		if !strings.Contains(string(final), "conv-late-1") || strings.Contains(logTail, outputIncomplete) {
+		if !strings.Contains(string(final), "conv-late-1") || strings.Contains(logTail, procgroup.Incomplete) {
 			t.Errorf("agent.log = %q, logTail = %q", final, logTail)
 		}
 	})
@@ -145,100 +145,72 @@ func processGone(t *testing.T, pidFile string) bool {
 	return false
 }
 
-// A child that never closes the output does not hold the dispatcher: after OutputDrain the run
+// runHeld runs script as agy and as aider and hands each result to check.
+// The run must end in bounded time, and the process named in pidFile must be gone after it.
+func runHeld(t *testing.T, ctx context.Context, script, pidFile string, check func(t *testing.T, code int, logTail string, err error)) {
+	t.Helper()
+	runners := map[string]func(d *Dispatcher, job *Job) (int, string, error){
+		"agy": func(d *Dispatcher, job *Job) (int, string, error) {
+			code, logTail, _, _, err := d.runAgy(ctx, job, "prompt", "")
+			return code, logTail, err
+		},
+		"aider": func(d *Dispatcher, job *Job) (int, string, error) { return d.runAider(ctx, job, "prompt") },
+	}
+	for name, runner := range runners {
+		t.Run(name, func(t *testing.T) {
+			d, job := lateOutputJob(t, "DEN-HOLD-1", script)
+			start := time.Now()
+			code, logTail, err := runner(d, job)
+			if took := time.Since(start); took > 30*time.Second {
+				t.Errorf("the run took %s: the wait is not bounded", took)
+			}
+			if !processGone(t, pidFile) {
+				t.Error("a process of the run is still there")
+			}
+			check(t, code, logTail, err)
+		})
+	}
+}
+
+// holder prints a line, leaves a child behind that never closes the output, and ends.
+func holder(pidFile, exit string) string {
+	return "echo 'kept line'\nsleep 60 &\necho $! > " + pidFile + "\nexit " + exit + "\n"
+}
+
+// A child that never closes the output does not hold the dispatcher: after procgroup.DefaultDrain the run
 // ends as exec.ErrWaitDelay, what was written is kept and marked as incomplete, and the child is
-// stopped. A non-zero exit stays that exit, and a cancelled run ends at once.
+// stopped.
 func TestAgentChildThatKeepsTheOutputOpenIsBounded(t *testing.T) {
 	pidFile := filepath.Join(t.TempDir(), "pid")
-	holder := func(exit string) string {
-		return "echo 'kept line'\nsleep 60 &\necho $! > " + pidFile + "\nexit " + exit + "\n"
-	}
-	run := func(t *testing.T, id, script string, ctx context.Context, agy bool) (int, string, error) {
-		t.Helper()
-		d, job := lateOutputJob(t, id, script)
-		d.OutputDrain = 300 * time.Millisecond
-		start := time.Now()
-		var code int
-		var logTail string
-		var err error
-		if agy {
-			code, logTail, _, _, err = d.runAgy(ctx, job, "prompt", "")
-		} else {
-			code, logTail, err = d.runAider(ctx, job, "prompt")
+	runHeld(t, context.Background(), holder(pidFile, "0"), pidFile, func(t *testing.T, code int, logTail string, err error) {
+		if !errors.Is(err, exec.ErrWaitDelay) || code == 0 {
+			t.Errorf("code = %d, err = %v, want a failed run with exec.ErrWaitDelay", code, err)
 		}
-		if took := time.Since(start); took > 30*time.Second {
-			t.Errorf("the run took %s: the wait is not bounded", took)
+		if !strings.Contains(logTail, "kept line") || !strings.Contains(logTail, procgroup.Incomplete) {
+			t.Errorf("the output must be kept and marked as incomplete:\n%q", logTail)
 		}
-		if !processGone(t, pidFile) {
-			t.Error("the child that held the output is still running")
-		}
-		return code, logTail, err
-	}
-	for _, agy := range []bool{true, false} {
-		t.Run(fmt.Sprintf("status 0 agy=%v", agy), func(t *testing.T) {
-			code, logTail, err := run(t, "DEN-HOLD-1", holder("0"), context.Background(), agy)
-			if !errors.Is(err, exec.ErrWaitDelay) || code == 0 {
-				t.Errorf("code = %d, err = %v, want a failed run with exec.ErrWaitDelay", code, err)
-			}
-			if !strings.Contains(logTail, "kept line") || !strings.Contains(logTail, outputIncomplete) {
-				t.Errorf("the output must be kept and marked as incomplete:\n%q", logTail)
-			}
-		})
-		t.Run(fmt.Sprintf("status 3 agy=%v", agy), func(t *testing.T) {
-			code, logTail, err := run(t, "DEN-HOLD-2", holder("3"), context.Background(), agy)
-			var exitErr *exec.ExitError
-			if code != 3 || !errors.As(err, &exitErr) || !strings.Contains(logTail, "kept line") {
-				t.Errorf("code = %d, err = %v, output = %q, want exit status 3", code, err, logTail)
-			}
-		})
-		t.Run(fmt.Sprintf("cancelled agy=%v", agy), func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
-			defer cancel()
-			code, _, err := run(t, "DEN-HOLD-3", "echo $$ > "+pidFile+"\nsleep 60\n", ctx, agy)
-			if err == nil || code == 0 || ctx.Err() == nil {
-				t.Errorf("code = %d, err = %v, want a failed run after the deadline", code, err)
-			}
-		})
-	}
+	})
 }
 
-// slowWriter takes its time for every write, as a starved copy does on a loaded machine.
-type slowWriter struct {
-	bytes.Buffer
-	delay time.Duration
+// A non-zero exit stays that exit when a child keeps the output open.
+func TestAgentFailureStaysAFailureWhenAChildKeepsTheOutputOpen(t *testing.T) {
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	runHeld(t, context.Background(), holder(pidFile, "3"), pidFile, func(t *testing.T, code int, logTail string, err error) {
+		var exitErr *exec.ExitError
+		if code != 3 || !errors.As(err, &exitErr) || !strings.Contains(logTail, "kept line") {
+			t.Errorf("code = %d, err = %v, output = %q, want exit status 3", code, err, logTail)
+		}
+	})
 }
 
-func (w *slowWriter) Write(p []byte) (int, error) {
-	time.Sleep(w.delay)
-	return w.Buffer.Write(p)
-}
-
-// When only the dispatcher's own copy is late (no process holds the output any more), the output
-// is complete and the run keeps its exit status, however long the copy takes. A command that
-// cannot start reports that, and a writer that fails makes the output incomplete.
-func TestRunGroupJudgesTheOutputNotTheSpeedOfTheCopy(t *testing.T) {
-	d := NewDispatcher(NewLedger(t.TempDir()))
-	d.OutputDrain = 50 * time.Millisecond
-	script := installExecutableScript(t, t.TempDir(), "agent", "echo one\necho two >&2\nexit 0\n")
-
-	out, errOut := &slowWriter{delay: 400 * time.Millisecond}, &slowWriter{delay: 400 * time.Millisecond}
-	if err := d.runGroup(exec.CommandContext(context.Background(), script), out, errOut); err != nil || out.String() != "one\n" || errOut.String() != "two\n" {
-		t.Errorf("err = %v, stdout = %q, stderr = %q", err, out.String(), errOut.String())
-	}
-
-	var both bytes.Buffer
-	if err := d.runGroup(exec.CommandContext(context.Background(), filepath.Join(t.TempDir(), "missing")), &both, &both); err == nil {
-		t.Error("a command that cannot start must be an error")
-	}
-
-	closed, err := os.Create(filepath.Join(t.TempDir(), "closed"))
-	if err != nil || closed.Close() != nil {
-		t.Fatal(err)
-	}
-	if err := d.runGroup(exec.CommandContext(context.Background(), script), closed, &both); !errors.Is(err, exec.ErrWaitDelay) {
-		t.Errorf("err = %v, want exec.ErrWaitDelay when the output could not be written", err)
-	}
-	if (&Dispatcher{}).outputDrain() != DefaultOutputDrain {
-		t.Error("a dispatcher without OutputDrain uses the default")
-	}
+// A run that passes its deadline is stopped and reported as failed.
+func TestAgentRunPastItsDeadlineIsStopped(t *testing.T) {
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	runHeld(t, ctx, "echo $$ > "+pidFile+"\nsleep 60\n", pidFile, func(t *testing.T, code int, _ string, err error) {
+		if err == nil || code == 0 || ctx.Err() == nil {
+			t.Errorf("code = %d, err = %v, want a failed run after the deadline", code, err)
+		}
+	})
 }

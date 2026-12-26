@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"Dendrite/pkg/agentjobs/procgroup"
 )
 
 // DefaultAttemptTimeout bounds one agent attempt. AGY was observed ignoring --print-timeout while
@@ -273,18 +274,7 @@ func (d *Dispatcher) runAider(ctx context.Context, job *Job, prompt string) (int
 	if key == "" {
 		key = d.liteLLMKey(job.Worktree)
 	}
-	args := []string{"--model", "openai/" + job.Model, "--openai-api-base", url, "--openai-api-key", key,
-		"--edit-format", "diff", "--no-auto-commits", "--yes-always", "--no-show-model-warnings",
-		"--no-check-update", "--no-gitignore", "--map-tokens", "0", "--no-stream", "--no-pretty",
-		"--message-file", promptPath,
-		// Keep aider's own history files out of the worktree, where they would count as edits.
-		"--chat-history-file", filepath.Join(d.Ledger.JobDir(job.ID), "aider.chat.history.md"),
-		"--input-history-file", filepath.Join(d.Ledger.JobDir(job.ID), "aider.input.history")}
-	for _, s := range job.Scope {
-		if info, err := os.Stat(filepath.Join(job.Worktree, s)); err == nil && !info.IsDir() {
-			args = append(args, "--file", s)
-		}
-	}
+	args := aiderArgs(job, d.Ledger.JobDir(job.ID), promptPath, url, key)
 	bin := d.AiderPath
 	if bin == "" {
 		bin = "aider"
@@ -292,16 +282,8 @@ func (d *Dispatcher) runAider(ctx context.Context, job *Job, prompt string) (int
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = job.Worktree
 	var combined bytes.Buffer
-	err := d.runGroup(cmd, &combined, &combined)
-	out := combined.Bytes()
-	code := 0
-	if err != nil {
-		code = 1
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
-			code = exitErr.ExitCode()
-		}
-	}
+	err := procgroup.Run(cmd, &combined, &combined, procgroup.DefaultDrain)
+	out, code := combined.Bytes(), procgroup.ExitCode(err)
 	if f, oErr := os.OpenFile(d.Ledger.AgentLogPath(job.ID), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); oErr == nil {
 		_, _ = fmt.Fprintf(f, "\n--- aider/%s ---\n%s", job.Model, out)
 		_ = f.Close()
@@ -315,6 +297,23 @@ func (d *Dispatcher) runAider(ctx context.Context, job *Job, prompt string) (int
 		logTail += "\n" + ProviderUnavailable + ": LiteLLM rejected the key (set LITELLM_MASTER_KEY)"
 	}
 	return code, logTail, err
+}
+
+// aiderArgs is aider's command line; scope entries that are existing files are added to the chat.
+func aiderArgs(job *Job, jobDir, promptPath, url, key string) []string {
+	args := []string{"--model", "openai/" + job.Model, "--openai-api-base", url, "--openai-api-key", key,
+		"--edit-format", "diff", "--no-auto-commits", "--yes-always", "--no-show-model-warnings",
+		"--no-check-update", "--no-gitignore", "--map-tokens", "0", "--no-stream", "--no-pretty",
+		"--message-file", promptPath,
+		// Keep aider's own history files out of the worktree, where they would count as edits.
+		"--chat-history-file", filepath.Join(jobDir, "aider.chat.history.md"),
+		"--input-history-file", filepath.Join(jobDir, "aider.input.history")}
+	for _, s := range job.Scope {
+		if info, err := os.Stat(filepath.Join(job.Worktree, s)); err == nil && !info.IsDir() {
+			args = append(args, "--file", s)
+		}
+	}
+	return args
 }
 
 func envOr(key, fallback string) string {
