@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"Dendrite/pkg/directive"
+	"Dendrite/pkg/env/bootstrap/skills"
 	"Dendrite/pkg/env/pipeline"
 )
 
@@ -450,10 +451,10 @@ func seedDefaultSkills(root string, dryRun bool) (created []string, err error) {
 	return created, nil
 }
 
-// syncWorkflowSkill writes the managed skills (dendrite-workflow and dendrite-rea) into every skills directory.
+// syncWorkflowSkill writes the managed skills (dendrite-workflow, dendrite-rea and dendrite-design) into every skills directory.
 func syncWorkflowSkill(root string, dryRun bool) (created, updated []string, err error) {
-	managed := map[string]string{DendriteWorkflowSkill: renderDendriteWorkflowSkill(root), DendriteREASkill: renderDendriteREASkill(root)}
-	for _, name := range []string{DendriteWorkflowSkill, DendriteREASkill} {
+	managed := map[string]string{DendriteWorkflowSkill: renderDendriteWorkflowSkill(root), DendriteREASkill: renderDendriteREASkill(root), skills.Design: skills.DesignText}
+	for _, name := range []string{DendriteWorkflowSkill, DendriteREASkill, skills.Design} {
 		for _, dir := range skillDirs {
 			target := filepath.Join(root, filepath.FromSlash(dir), name, "SKILL.md")
 			c, u, err := writeOrUpdateFile(target, managed[name], dryRun)

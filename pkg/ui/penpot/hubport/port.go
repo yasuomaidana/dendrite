@@ -41,30 +41,36 @@ func Register(srv *mcpserver.Server) {
 	hub.Register(srv, port, hub.Options{Secrets: []string{os.Getenv(rpc.TokenEnv)}})
 }
 
-// Verify calls penpot_files the way an agent does and returns how many designs it finds. It fails with the text the
-// agent would get when Penpot or the token is broken. A Penpot that does not answer is asked again until wait is over,
-// because it needs most of a minute to start.
-func Verify(ctx context.Context, wait time.Duration) (int, error) {
+// Try calls penpot_files once, the way an agent does, and returns how many designs it finds. It fails with the text
+// the agent would get when Penpot or the token is broken.
+func Try(ctx context.Context) (int, error) {
 	srv := mcpserver.NewServer(mcpserver.ServerConfig{})
 	Register(srv)
 	files, _ := srv.Handler("penpot_files")
+	res, _ := files(ctx, map[string]any{}) // the hub reports every failure in the result
+	text := mcpserver.ContentText(res)
+	if res.IsError {
+		return 0, errors.New(text)
+	}
+	var list struct{ Total int }
+	_ = json.Unmarshal([]byte(text), &list) // the hub wrote it
+	return list.Total, nil
+}
+
+// Verify is Try for a Penpot that may still be starting, which takes most of a minute: one that does not answer is
+// asked again until wait is over.
+func Verify(ctx context.Context, wait time.Duration) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	for {
-		res, _ := files(ctx, map[string]any{}) // the hub reports every failure in the result
-		text := mcpserver.ContentText(res)
-		if !res.IsError {
-			var list struct{ Total int }
-			_ = json.Unmarshal([]byte(text), &list) // the hub wrote it
-			return list.Total, nil
-		}
-		if !strings.Contains(text, hub.ErrUnreachable.Error()) {
-			return 0, errors.New(text)
+		designs, err := Try(ctx)
+		if err == nil || !strings.Contains(err.Error(), hub.ErrUnreachable.Error()) {
+			return designs, err
 		}
 		select {
 		case <-time.After(retryAfter):
 		case <-ctx.Done():
-			return 0, errors.New(text)
+			return 0, err
 		}
 	}
 }

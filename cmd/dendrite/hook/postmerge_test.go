@@ -12,8 +12,10 @@ import (
 
 	"Dendrite/cmd/dendrite/internal/cli"
 	"Dendrite/pkg/coreclient/coretest"
+	"Dendrite/pkg/personalcontext/canvas"
 	"Dendrite/pkg/rag/ragtest"
 	"Dendrite/pkg/testkit"
+	"Dendrite/pkg/ui/penpot/design"
 	"Dendrite/pkg/ui/penpot/rpc"
 )
 
@@ -112,4 +114,20 @@ func TestPostMergeLeavesOtherBranchesAloneAndReportsProblems(t *testing.T) {
 	testkit.Contains(t, r.merge(), "read the design links")
 	t.Chdir(t.TempDir())
 	testkit.Contains(t, r.merge(), "[!] Penpot back-sync:")
+}
+
+// The file a project is connected to belongs to no ticket, so the back-sync never writes to it.
+func TestPostMergeLeavesTheConnectedFileOfTheProjectAlone(t *testing.T) {
+	r := newMergeRig(t)
+	link := testkit.Build(t, func() (design.Link, error) {
+		return design.ParseURL("http://localhost:9000/#/workspace?file-id=" + designID)
+	})
+	testkit.Check(t, canvas.ConnectProject(link))
+	r.commit(".github/dendrite/directives.toml", "schema = 1\n[penpot]\nsync = true\n")
+	testkit.Equal(t, "with only the connected file", r.merge(), "")
+	testkit.Equal(t, "updates", r.updates, 0)
+
+	testkit.Check(t, canvas.NewPenpotUIBridge(nil, "").LinkFrame("DEN-1", link))
+	testkit.Contains(t, r.merge(), "Penpot shows in Library, Card")
+	testkit.Equal(t, "updates once a ticket links it", r.updates, 1)
 }

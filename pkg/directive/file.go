@@ -152,9 +152,12 @@ func Encode(s Set) []byte {
 	line("refusal_model = %s", strconv.Quote(s.Rea.RefusalModel))
 	line("engine = %s", strconv.Quote(s.Rea.Engine))
 	line("sandbox = %s", strconv.Quote(s.Rea.Sandbox))
-	line("")
-	line("[design]")
-	line("drift_gate = %t", s.Design.DriftGate)
+	// A released Dendrite refuses a section it does not know, so the newer ones are written only when they are used.
+	if s.Design != (Design{}) {
+		line("")
+		line("[design]")
+		line("drift_gate = %t", s.Design.DriftGate)
+	}
 	if s.Penpot != (Penpot{}) {
 		line("")
 		line("[penpot]")

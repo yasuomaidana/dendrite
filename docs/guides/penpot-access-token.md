@@ -14,9 +14,15 @@ Penpot runs from `stacks/compose.penpot.yaml` (`dendrite motor start penpot`). S
 
 1. Open `http://localhost:9000`, sign in (`PENPOT_USER_EMAIL` / `PENPOT_USER_PASSWORD` in `.env`).
 2. Profile > Access tokens > New token. Copy it when it is shown: Penpot never shows it again.
-3. Put it in the empty slot: `dendrite soma secrets set PENPOT_ACCESS_TOKEN <token>`. `secrets ensure --generate` never invents this value, because only Penpot can issue it.
+3. Put it in the empty slot: run the command below in a terminal, paste the token (it is not shown) and press Enter. `read` keeps the token out of the shell's history. `secrets ensure --generate` never invents this value, because only Penpot can issue it.
+
+   ```bash
+   read -rs T && dendrite soma secrets ensure --set PENPOT_ACCESS_TOKEN="$T"
+   ```
 
 The client in `pkg/ui/penpot/rpc` reads `PENPOT_ACCESS_TOKEN` (and `PENPOT_BACKEND_URL`, default `http://127.0.0.1:9001`). It sends `Authorization: Token <token>` and never writes the token into an error.
+
+Then connect the project to its file and check everything at once with `dendrite cortex design connect` and `dendrite cortex design doctor` ([penpot-design-workflow.md](penpot-design-workflow.md)).
 
 ## Apply the flags to a running stack
 

@@ -620,6 +620,14 @@ func TestImmuneScannerVersion(t *testing.T) {
 	testkit.Equal(t, "scanner_version", back.Immune.ScannerVersion, "2.12.0")
 }
 
+// Every released Dendrite refuses a section it does not know, so one that nobody uses must not be written.
+func TestTheDefaultsLeaveOutTheOptionalSections(t *testing.T) {
+	text := string(Encode(Defaults()))
+	testkit.NotContains(t, text, "[design]", "[penpot]")
+	back := testkit.Build(t, func() (Set, error) { return Decode([]byte(text)) })
+	testkit.Equal(t, "drift gate by default", back.Design.DriftGate, false)
+}
+
 // Writing to Penpot is off unless a project says so, and a project that never said anything keeps a file
 // without the section, which older versions of Dendrite would refuse.
 func TestPenpotDirective(t *testing.T) {
