@@ -1,9 +1,12 @@
 package mcpserver
 
 import (
+	"os"
+	"strings"
 	"time"
 
 	"Dendrite/pkg/mcpserver/upstreams"
+	"Dendrite/pkg/ui/penpot/rpc"
 )
 
 // DefaultProbeSpecs are the tools that only read: they never create, update or delete tickets,
@@ -11,8 +14,9 @@ import (
 // dendrite_plane_issue_create, dendrite_plane_push_status, dendrite_plane_doc_sync,
 // dendrite_ticket_update, dendrite_store_rm, dendrite_service_move, dendrite_ui_penpot_sync)
 // are deliberately absent and must be judged from their own tests, never by calling them.
+// Penpot is optional: it is probed only where an access token is configured, and then it has to answer.
 func DefaultProbeSpecs() []ProbeSpec {
-	return []ProbeSpec{
+	specs := []ProbeSpec{
 		{Tool: "dendrite_rag_retrieve", Args: map[string]any{"query": "register mcp tools", "detail": "map"}, Timeout: 15 * time.Second},
 		{Tool: "dendrite_rag_ask", Args: map[string]any{"question": "what does RegisterDefaultTools do?"}, Timeout: 120 * time.Second},
 		{Tool: "dendrite_graph_communities", Args: map[string]any{"limit": 3}, Timeout: 30 * time.Second},
@@ -36,6 +40,9 @@ func DefaultProbeSpecs() []ProbeSpec {
 		{Tool: "dendrite_analyze_status"},
 		{Tool: "dendrite_telemetry"},
 		{Tool: upstreams.StatusTool},
-		{Tool: "penpot_files", Args: map[string]any{"query": "dendrite"}, Timeout: 25 * time.Second},
 	}
+	if strings.TrimSpace(os.Getenv(rpc.TokenEnv)) != "" {
+		specs = append(specs, ProbeSpec{Tool: "penpot_files", Args: map[string]any{"query": "dendrite"}, Timeout: 25 * time.Second})
+	}
+	return specs
 }
