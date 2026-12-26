@@ -16,6 +16,7 @@ All notable changes to Dendrite are listed here. The format follows [Keep a Chan
 
 ### Fixed
 
+- **A malformed `pool.json` is never overwritten (DEN-1127):** `dendrite_pool_add`, `dendrite plexus add` and `rm` saved an empty pool over a file they could not read. They now fail with the file and the reason and leave it as it is, and listing or resolving such a pool is an error instead of an empty pool. The MCP tools open the pool on each call, so an entry another process added is kept.
 - **`dendrite test plan` uses the available models (958):** the command and the `dendrite_test_plan` MCP tool asked the gateway for its models without the master key, so every plan fell back to the rule-based splitter.
 - **`work gc` no longer deletes the only copy of unmerged commits (DEN-978):** a branch whose upstream was deleted counted as finished, so `work gc`, `work done` and the automatic cleanup of `session resume`/`checkpoint` could delete commits that were never merged or pushed. Such a branch is now removed only when its work is merged or another remote branch still holds it; otherwise it is kept and reported.
 

@@ -4,7 +4,6 @@ import (
 	"Dendrite/pkg/mcpserver/catalog"
 	"Dendrite/pkg/mcpserver/codetools"
 	"Dendrite/pkg/mcpserver/mcptest"
-	"Dendrite/pkg/pool/dag"
 	"Dendrite/pkg/query/reuse"
 	"Dendrite/pkg/query/slice"
 	"Dendrite/pkg/sidecar"
@@ -74,7 +73,8 @@ func ownRefs(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "refs.json")
 	old := codetools.DefaultMCPRefMgr
-	codetools.DefaultMCPRefMgr = reuse.NewRefManager(path)
+	mgr := reuse.NewRefManager(path)
+	codetools.DefaultMCPRefMgr = func() *reuse.RefManager { return mgr }
 	t.Cleanup(func() { codetools.DefaultMCPRefMgr = old })
 	return path
 }
@@ -660,9 +660,9 @@ func TestPoolAddReportsAConfigItCannotSave(t *testing.T) {
 	if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	old := codetools.DefaultMCPPoolManager
-	codetools.DefaultMCPPoolManager = dag.NewPoolManager(filepath.Join(blocker, "pool.json"))
-	t.Cleanup(func() { codetools.DefaultMCPPoolManager = old })
+	old := codetools.PoolConfigFile
+	codetools.PoolConfigFile = filepath.Join(blocker, "pool.json")
+	t.Cleanup(func() { codetools.PoolConfigFile = old })
 	srv := mcptest.ToolsWith(t, nil, "")
 	dir := goProject(t, "example.com/c")
 	if text, isErr := mcptest.CallTool(t, srv, "dendrite_pool_add", `{"directories":["`+dir+`"]}`); !isErr || !strings.Contains(text, "saving pool config") {
