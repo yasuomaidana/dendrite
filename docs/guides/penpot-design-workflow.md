@@ -60,7 +60,7 @@ A `[!]` line is a warning and never fails the command:
 - a check that could not run because of another one ("repair `token` first"), so each cause is named once;
 - `agents`: the MCP configuration or the `dendrite-design` skill is missing (`dendrite soma prepare`);
 - `hook`, as long as `penpot.sync` is off;
-- the optional parts: Penpot's interactive MCP server, `dendrite test plan` and `dendrite test run`, `npx` for browser tests, `k6` for load tests, and the sidecars `dendrite-core` and `dendrite-rag`.
+- the optional parts: Penpot's interactive MCP server, `dendrite test plan` and `dendrite test run`, Bun or `npx` for browser tests ([which one](mcp-upstreams.md#choose-bun-or-npx)), `k6` for load tests, and the sidecars `dendrite-core` and `dendrite-rag`.
 
 `--json` gives the same as data: `ok`, `checks` (`name`, `status`, `detail`, `fix`) and `limits`.
 

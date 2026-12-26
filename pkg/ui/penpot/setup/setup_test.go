@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"Dendrite/pkg/env/bootstrap"
+	"Dendrite/pkg/npmlauncher"
 	"Dendrite/pkg/personalcontext/canvas"
 	"Dendrite/pkg/testkit"
 	"Dendrite/pkg/ui/penpot/penpottest"
@@ -41,6 +42,7 @@ func scratch(t *testing.T) Options {
 	bin := t.TempDir()
 	testkit.Check(t, os.Symlink(git, filepath.Join(bin, "git")))
 	t.Setenv("PATH", bin)
+	t.Setenv(npmlauncher.Env, "")
 	root := t.TempDir()
 	testkit.GitInit(t, root, "main")
 	return Options{Root: root, Canvas: closedAddress(t), Timeout: 5 * time.Second}
@@ -267,7 +269,7 @@ func TestOptionalPartsOnlyWarn(t *testing.T) {
 	rep := Doctor(t.Context(), o)
 	testkit.Equal(t, "passes without them", rep.OK, true)
 	optional := map[string]string{"agents": "dendrite soma prepare", "interactive penpot": "official_penpot", "test commands": "dendrite update",
-		"browser tests": "Node.js", "load tests": "k6", "dendrite-core": "dendrite update", "dendrite-rag": "dendrite update"}
+		"browser tests": "install Bun (https://bun.com) or Node.js", "load tests": "k6", "dendrite-core": "dendrite update", "dendrite-rag": "dendrite update"}
 	for name, fix := range optional {
 		_, c := check(t, o, name)
 		wants(t, c, Warning, "", fix)
@@ -340,4 +342,15 @@ func TestATokenThatPenpotRepeatsIsNotShown(t *testing.T) {
 	rep.WriteText(&out)
 	testkit.Contains(t, out.String(), "[✗] token:", "[token]")
 	testkit.NotContains(t, out.String(), penpottest.Token)
+}
+
+func TestBrowserTestsFollowTheChosenLauncher(t *testing.T) {
+	o := scratch(t)
+	testkit.WriteFile(t, filepath.Join(os.Getenv("PATH"), "npx"), "#!/bin/sh\n", 0o755)
+	for setting, detail := range map[string]string{"": "npx starts them", "npx": "npx starts them", "bun": "optional: " + npmlauncher.Env, "yarn": `"yarn" is unknown`} {
+		t.Setenv(npmlauncher.Env, setting)
+		_, c := check(t, o, "browser tests")
+		testkit.Contains(t, c.Detail, detail)
+		testkit.Equal(t, "ok with "+setting, c.Status == OK, detail == "npx starts them")
+	}
 }
