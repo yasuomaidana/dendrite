@@ -18,6 +18,23 @@ DENDRITE_MCP_UPSTREAMS=playwright,official_penpot dendrite inter serve    # the 
 
 The tools of an upstream that is on are listed in every profile. `--upstream` cannot be combined with `--synapse`, whose server has only the tools of the synapse.
 
+## Start Penpot's own server
+
+Only for work on the canvas with a person present:
+
+```bash
+COREPACK_HOME="$HOME/.cache/penpot-mcp/corepack" COREPACK_ENABLE_DOWNLOAD_PROMPT=0 CI=1 \
+  npx -y -p corepack@0.37.0 -p @penpot/mcp@2.15.4 -c 'corepack install -g pnpm@10.31.0 && exec penpot-mcp'
+```
+
+It builds itself first, which takes a minute, and is ready when it prints `Modern Streamable HTTP endpoint`. `corepack` is named because Node.js 25 and later do not include it, and `pnpm` because version 12 refuses the package. `COREPACK_HOME` keeps this `pnpm` apart from yours.
+
+1. Open the design in Penpot, in Chrome. Open Plugins in the main menu, install `http://localhost:4400/manifest.json` and open the plugin.
+2. Click "Connect to MCP server", and allow access to the local network when Chrome asks. Leave the plugin window open: closing it ends the connection.
+3. `DENDRITE_MCP_UPSTREAMS=official_penpot dendrite inter call official_penpot_execute_code '{"code":"return penpot.currentPage.name"}'` answers with the name of the page. "No Penpot plugin instances are currently connected" means that step 2 is missing.
+
+The plugin warns when its version is not Penpot's own (there is no 2.18 of the package). It can write to every design you open while it is connected. Ctrl-C stops the server.
+
 ## See what is running
 
 ```bash

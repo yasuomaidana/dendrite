@@ -1,6 +1,31 @@
 # From a Penpot design to code
 
-How to connect a project to its Penpot file, and how a person or an agent then works from a design. The access token and the single commands are explained in [penpot-access-token.md](penpot-access-token.md), the types and rules in `docs/specs/penpot/README.md`.
+Start here: the whole way for a new project, from the first connection to the merge. Details are in [penpot-access-token.md](penpot-access-token.md) (token, single commands), [mcp-upstreams.md](mcp-upstreams.md) (browser and canvas tools) and `docs/specs/penpot/README.md` (types and rules). The last full run against a real Penpot is in `docs/specs/penpot/validation-2026-12-25.md`.
+
+## The flow
+
+```bash
+# Once for each project
+dendrite soma prepare                                            # MCP servers, skills and git hooks
+dendrite cortex design connect '<file-url>'                      # the Penpot file the project is built from
+dendrite cortex design doctor                                    # exit code 0: ready
+dendrite test index                                              # the test helpers that already exist
+
+# For each ticket
+dendrite work new DEN-123                                        # a working copy of its own, claimed
+dendrite chronos design link DEN-123 '<board-url>' --ac 1        # the board the ticket is about
+dendrite chronos context DEN-123                                 # its tokens and components
+dendrite test plan --comment DEN-123 "<what the user does and sees>"
+#   write the failing test, then the component
+dendrite test run --e2e <spec>                                   # in a real browser; needs @playwright/test in the project
+dendrite chronos design check DEN-123                            # design against code
+dendrite quantal --ticket DEN-123
+dendrite chronos finish DEN-123                                  # gate, acceptance review and the same design check
+```
+
+After the pull request is merged, run `git pull` on `main` in the main checkout. The post-merge hook then shows what it would write to the linked designs, or writes it when the project has turned that on ([What stays off](#what-stays-off)).
+
+Name things alike, because names connect the two sides: the token `color.primary` is `--color-primary`, the component `Button` is `Button.tsx` or `Button.svelte`, and a variant property is a prop.
 
 ## Connect the project
 
@@ -48,7 +73,9 @@ dendrite directive set penpot.sync=true         # after a merge, write the statu
 dendrite directive set design.drift_gate=true   # a difference between design and code blocks chronos finish
 ```
 
-The back-sync writes only to designs that a ticket links. The connected file alone does not count.
+Both ask for a confirmation, because they change `.github/dendrite/directives.toml`; commit that file. The back-sync writes only to designs that a ticket links, and only to the annotation of a component. The connected file alone does not count. `dendrite hook post-merge --dry-run` shows what it would write.
+
+The links are local (`.dendrite/`, never committed), shared by all working copies of one checkout. The merge has to arrive in the checkout that has them.
 
 ## The skill for agents
 
@@ -56,6 +83,9 @@ The back-sync writes only to designs that a ticket links. The connected file alo
 
 ## Known limits
 
-- `penpot_export_svg` always answers with an error: Penpot's exporter needs a signed-in session and refuses access tokens. A person has to export the SVG.
-- An MCP upstream that needs more than 5 s to start is missing from the first list of tools. Ask for the list again; see [mcp-upstreams.md](mcp-upstreams.md).
-- `dendrite test plan` and `dendrite test run` are not in every release. The helpers that `test plan` suggests are often the wrong ones (precision at 1 was measured as 0.083), so read a helper before you use it.
+- **SVG export.** `penpot_export_svg` always answers with an error: Penpot's exporter needs a signed-in session and refuses access tokens. A person has to export the SVG.
+- **Helper suggestions are often wrong** (precision at 1 was measured as 0.083), and a right one can be missed: it stays below the cutoff and the plan says `CREATE_NEW`. Read a helper before you use it, and look once with `dendrite rag search --corpus test_helpers "<step>"` before you write one. Plans say `DEGRADED (bind)` because no reranker runs by default (DEN-1107). Without any model the plan still comes, with rougher steps.
+- **First list of tools.** An MCP upstream that needs more than 5 s to start is missing from it. Ask for the list again; see [mcp-upstreams.md](mcp-upstreams.md).
+- **Skills need an approval in each repository.** The first commit of the generated skills is refused until each one is scanned (`dendrite immune scan <directory>`). `dendrite-design` is then held, and a person accepts it once for each repository with `dendrite immune allow <directory> --reason "..."`. DEN-1131 will accept the unchanged text that Dendrite ships.
+- **Themes are not told apart**, and typographies, shadows and props the file does not show are notes, not differences.
+- **Load tests** need `k6`, which is optional.

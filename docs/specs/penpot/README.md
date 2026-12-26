@@ -1,6 +1,6 @@
 # Penpot design types
 
-> Tickets: DEN-1101 (this contract, the reader, the links), DEN-1102 (drift check), DEN-1103 (back-sync, see Code block), DEN-1105 (connecting a project, the doctor), DMCP-2 (hub tools). Background: `docs/architecture/2026-11-penpot-triad.md`.
+> Tickets: DEN-1101 (this contract, the reader, the links), DEN-1102 (drift check), DEN-1103 (back-sync, see Code block), DEN-1105 (connecting a project, the doctor), DMCP-2 (hub tools). Background: `docs/architecture/2026-11-penpot-triad.md`. Live validation: `docs/specs/penpot/validation-2026-12-25.md`.
 
 These are the types every part of the Penpot work shares. The Go definitions live in `pkg/ui/penpot/design`; the JSON names below are the contract for anything outside Go. A change here needs the agreement of the tickets above: adding an optional field is fine, renaming or removing one is not.
 
