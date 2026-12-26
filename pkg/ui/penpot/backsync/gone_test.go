@@ -164,6 +164,8 @@ func TestNumbersInNamesAreToldApart(t *testing.T) {
 	data, err := os.ReadFile(p.statePath())
 	testkit.Check(t, err)
 	testkit.WriteFile(t, p.statePath(), strings.Replace(string(data), `"grid1-5"`, `"grid1.5"`, 1), 0o644)
+	server.calls = nil
 	rep := run(t, p.options(server))
 	testkit.Equal(t, "nothing to say", text(rep), "")
+	testkit.Equal(t, "calls to Penpot", len(server.calls), 0) // the state still knows both, so Penpot is not even asked
 }

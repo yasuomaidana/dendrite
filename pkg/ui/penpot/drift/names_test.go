@@ -112,3 +112,49 @@ func TestANamedFontWeightIsItsNumber(t *testing.T) {
 	rep := check(t, map[string]string{"a.css": ":root { --w: 700; }"}, designFile(dtcg("w", "other", "Bold")))
 	testkit.Equal(t, "a word of another type", len(rep.Differences), 1)
 }
+
+// Penpot writes a path as "Brand / Colors", and a designer a name as "Icon - Button": more than one separator is
+// still one, so the two ways the code writes the name are both that name.
+func TestSeveralSeparatorsAreOne(t *testing.T) {
+	const tone = `export const X = ({ tone }) => <b>{tone}</b>;`
+	for name, c := range map[string]struct {
+		files map[string]string
+		body  string
+	}{
+		"a path with spaces":  {map[string]string{"a.css": ":root { --brand-colors-accent: 1; --brandColorsAccent: 1; }"}, designFile(spacing("Brand / Colors/Accent", "1"))},
+		"a doubled separator": {map[string]string{"a.css": ":root { --color-primary: 1; --colorPrimary: 1; }"}, designFile(spacing("color..primary", "1") + "," + spacing(" Color / Primary ", "1"))},
+		"a component":         {map[string]string{"icon-button.tsx": tone, "IconButton.tsx": tone}, designFile("", variant("1", "Icon - Button", "tone", "x"), variant("2", "Icon  Button", "tone", "x"))},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rep := check(t, c.files, c.body)
+			testkit.Equal(t, "report", lines(rep), "")
+			testkit.Equal(t, "incomplete", rep.Incomplete, false)
+		})
+	}
+	for name, want := range map[string]string{"space.-1": "space--1", "Grid - 1": "grid--1", "-a--b-": "a-b", "Brand / Colors/OnAccent": "brand-colors-on-accent", "--": ""} {
+		testkit.Equal(t, name, spelled(name), want)
+	}
+}
+
+// CSS knows a custom property only by its exact name. A var() that names none says nothing about the value, and the
+// note says which name it is, and which one the code has that looks like it.
+func TestAVarOfAnUnknownPropertyIsNamed(t *testing.T) {
+	const note = "tokens set with var() of a custom property that the style files do not define: "
+	for name, c := range map[string]struct{ css, want string }{
+		"another spelling":   {"--blue-500: 6px; --t: var(--blue500)", note + "t (var(--blue500) in a.css; the code has --blue-500)"},
+		"capitals":           {"--blue-500: 6px; --t: var( --Blue-500 )", note + "t (var(--Blue-500) in a.css; the code has --blue-500)"},
+		"nothing like it":    {"--t: var(--gone)", note + "t (var(--gone) in a.css)"},
+		"through another":    {"--blue-500: 6px; --u: var(--blue_500); --t: var(--u)", note + "t (var(--blue_500) in a.css; the code has --blue-500)"},
+		"one theme of two":   {"--t: 6px; } .dark { --t: var(--gone)", "tokens that agree in one definition and not in all (themes are not told apart): t\n" + note + "t (var(--gone) in a.css)"},
+		"beside a known one": {"--a: 1px; --t: calc(var(--a) + var(--gone))", note + "t (var(--gone) in a.css)"},
+		"a fallback":         {"--t: var(--gone, 6px)", ""},
+		"the exact name":     {"--blue-500: 6px; --t: var(--blue-500)", ""},
+		"a loop":             {"--t: var(--t)", "tokens whose values cannot be compared: t"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rep := check(t, map[string]string{"a.css": ":root { " + c.css + "; }"}, designFile(spacing("t", "6")))
+			testkit.Equal(t, "report", lines(rep), c.want)
+			testkit.Equal(t, "incomplete", rep.Incomplete, false)
+		})
+	}
+}

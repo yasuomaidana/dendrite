@@ -43,6 +43,9 @@ func (c *comparison) tokenNotes(found map[verdict][]string) {
 	if some := found[partly]; len(some) > 0 {
 		c.rep.Notes = append(c.rep.Notes, "tokens that agree in one definition and not in all (themes are not told apart): "+design.OneLine(strings.Join(some, ", ")))
 	}
+	if len(c.dangling) > 0 {
+		c.rep.Notes = append(c.rep.Notes, "tokens set with var() of a custom property that the style files do not define: "+design.OneLine(strings.Join(c.dangling, ", ")))
+	}
 }
 
 // token compares one token and records the pair, unless its values cannot be compared.
@@ -53,7 +56,7 @@ func (c *comparison) token(name string, defs []design.Token, designed names) ver
 		coded = append(coded, c.src.props[n]...)
 	}
 	key, shown := "token "+name, designText(defs)
-	v := in.settle(c.src.judge(defs, coded))
+	v := c.referred(name, coded, in.settle(c.src.judge(defs, coded)))
 	switch v {
 	case unpaired:
 		c.unclear = append(c.unclear, fmt.Sprintf("%s (--%s)", name, strings.Join(in.names, ", --")))
@@ -63,6 +66,20 @@ func (c *comparison) token(name string, defs []design.Token, designed names) ver
 		c.add(key, shown, codeText(coded, len(in.names) > 1))
 	case absent:
 		c.design[key] = shown
+	}
+	return v
+}
+
+// referred records a token whose value in the code leads to a property that is not there. Without any other value
+// to compare that is all there is to say about it.
+func (c *comparison) referred(name string, coded []definition, v verdict) verdict {
+	refs := c.src.dangling(coded)
+	if len(refs) == 0 {
+		return v
+	}
+	c.dangling = append(c.dangling, fmt.Sprintf("%s (%s)", name, strings.Join(refs, ", ")))
+	if v == unknown {
+		return unreferred
 	}
 	return v
 }
@@ -84,7 +101,8 @@ const (
 	absent
 	differs
 	unknown
-	unpaired // more than one name of the code may be the token
+	unpaired   // more than one name of the code may be the token
+	unreferred // the code sets it with a var() of a property that is not defined
 )
 
 // judge compares every definition in the design with every one in the code: a token has one for each theme on both

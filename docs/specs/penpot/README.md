@@ -124,10 +124,10 @@ What `dendrite chronos context` and `dendrite_query_context` return in the field
 Names are compared without case and separators (`design.NameKey`): `color.on-primary`, `--color-on-primary` and `Color/OnPrimary` are one. A separator between two numbers counts, so `space.1-5` is not `space.15`. Names that look alike all the same are paired in this order:
 
 1. the custom property written exactly like the token (`space.-1` is `--space--1`, `color.onPrimary` is `--color-onPrimary`);
-2. the one written like it in another style (`Color/OnPrimary` is `--color-on-primary`);
+2. the one written like it in another style (`Color/OnPrimary` is `--color-on-primary`); several separators are one, so the path `Brand / Colors/Accent` is `--brand-colors-accent`, and only the one before a number stays (`space.-1`);
 3. one that differs in separators only (`color.on-primary` and `--color-onprimary`), unless it is written like another token of the linked files.
 
-When more than one pairing is left, nothing is chosen: a value that no candidate has is drift, and otherwise a note names the token and all candidates ("names that cannot be told apart") and the check counts as incomplete. Components (paired with files) and variant properties (paired with props) follow steps 2 and 3. A `var()` means the property of exactly that name, as in CSS.
+When more than one pairing is left, nothing is chosen: a value that no candidate has is drift, and otherwise a note names the token and all candidates ("names that cannot be told apart") and the check counts as incomplete. Components (paired with files) and variant properties (paired with props) follow steps 2 and 3. A `var()` means the property of exactly that name, as in CSS. One that names no property of the style files and has no fallback is a note of its own, with the reference, its file and the property that looks like it: `color.primary (var(--blue500) in src/app.css; the code has --blue-500)`.
 
 Values are compared after the notation is removed: hex and `rgb()` colours, `px`, `rem` (16 px), `%`, `calc()` and Penpot's unevaluated arithmetic, `var()` references, quotes, and the names of font weights in a `fontWeights` token (`Bold` is `700`, `Regular` and `normal` are `400`, `Semi Bold` is `600`). `Bold Italic` beside `700` is a note, because a weight says nothing about the style. The code may add fallback fonts and may have more props. The values of a prop are shown and not compared.
 

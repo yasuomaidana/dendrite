@@ -36,18 +36,23 @@ func cssName(name string) string {
 	}, name)
 }
 
-// spelled is a name in any style: Color/OnPrimary and color.on-primary are both color-on-primary.
+// spelled is a name in any style: Color/OnPrimary and color.on-primary are both color-on-primary. Several separators
+// are one ("Brand / Colors" is brand-colors) and none counts at an end; the one before a digit stays, because it may be
+// a minus: space.-1 is not space.1.
 func spelled(name string) string {
-	var b strings.Builder
-	var last rune
-	for _, r := range cssName(name) {
-		if unicode.IsUpper(r) && unicode.IsLower(last) {
-			b.WriteByte('-')
+	text := []rune(cssName(name))
+	var out []rune
+	for i, r := range text {
+		minus := i+1 < len(text) && unicode.IsDigit(text[i+1])
+		if r == '-' && !minus && (len(out) == 0 || out[len(out)-1] == '-') {
+			continue
 		}
-		b.WriteRune(unicode.ToLower(r))
-		last = r
+		if i > 0 && unicode.IsUpper(r) && unicode.IsLower(text[i-1]) {
+			out = append(out, '-')
+		}
+		out = append(out, unicode.ToLower(r))
 	}
-	return b.String()
+	return strings.TrimRight(string(out), "-")
 }
 
 // match is what the code may call a name of the design.

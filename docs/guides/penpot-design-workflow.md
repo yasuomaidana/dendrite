@@ -88,5 +88,6 @@ The links are local (`.dendrite/`, never committed), shared by all working copie
 - **First list of tools.** An MCP upstream that needs more than 5 s to start is missing from it. Ask for the list again; see [mcp-upstreams.md](mcp-upstreams.md).
 - **Skills need an approval in each repository.** The first commit of the generated skills is refused until each one is scanned (`dendrite immune scan <directory>`). `dendrite-design` is then held, and a person accepts it once for each repository with `dendrite immune allow <directory> --reason "..."`. DEN-1131 will accept the unchanged text that Dendrite ships.
 - **Names that only differ in separators** (`color.on-primary` and `color.onprimary`) are paired by their exact spelling. When that does not decide, `chronos design check` lists them as "names that cannot be told apart"; rename one of them.
+- **A `var()` with a name the code does not have** (`var(--blue500)` beside `--blue-500`) is not followed, as in CSS. The check names the token, the reference and the property that looks like it; correct the reference.
 - **Themes are not told apart**, and typographies, shadows and props the file does not show are notes, not differences.
 - **Load tests** need `k6`, which is optional.

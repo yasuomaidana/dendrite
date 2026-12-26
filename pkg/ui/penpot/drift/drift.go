@@ -152,6 +152,8 @@ type comparison struct {
 	design, code map[string]string
 	// unclear are the names of the design that may be more than one name of the code.
 	unclear []string
+	// dangling are the tokens whose value in the code is a var() of a property the code does not define.
+	dangling []string
 }
 
 // add records a pair. The same name in two Penpot files keeps the one that differs.

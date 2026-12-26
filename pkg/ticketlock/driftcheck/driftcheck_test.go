@@ -182,6 +182,39 @@ func TestASolvedDifferenceLeavesAnIncompleteList(t *testing.T) {
 	testkit.Contains(t, d.comment(":root { --a: 2px"+collide), earlier, "- token xyz: design 1, code 9px (a.css)")
 }
 
+// asPlaneStores is the HTML of a comment as the self-hosted Plane keeps it: quotes are written out, a break is closed
+// and the paragraph has a class.
+func asPlaneStores(html string) string {
+	return strings.NewReplacer("&#34;", `"`, "&#39;", "'", "<br>", "<br />", "<p>", `<p class="editor-paragraph-block">`).Replace(html)
+}
+
+// The lines that are kept are read back from the comment. They must come back as they were written, whatever a value
+// holds and however Plane stores it, or the comment would change with every check.
+func TestTheKeptLinesAreTheOnesPlaneStored(t *testing.T) {
+	const special = `- token b: design "Inter" <A&B> &lt; 'q', code "x" & <y> 'z' (a.css)`
+	two, css := `"b":{"$type":"other","$value":"\"Inter\" <A&B> &lt; 'q'"}`, `:root { --a: 2px; --b: "x" & <y> 'z'`
+	for i := 1; i <= 45; i++ {
+		two += "," + spacing(fmt.Sprintf("t%02d", i), "1")
+		css += fmt.Sprintf("; --t%02d: 2px", i)
+	}
+	d := newLinkedDesigns(t, spacing("a", "1"), two)
+	d.board.StoreAs(asPlaneStores)
+	all := d.comment(css + " }")
+	testkit.Contains(t, all, "differ in 47 place(s)", tokenA, special, "- token t38: ", "- and 7 more")
+	testkit.NotContains(t, all, "- token t39: ")
+
+	delete(d.files, "two")
+	head, kept, _ := strings.Cut(d.comment(css+" }"), earlier)
+	testkit.Contains(t, head, "differ in 1 place(s)", tokenA, isPartial)
+	testkit.Contains(t, kept, special, "- token t38: design 1, code 2px (a.css)")
+	testkit.NotContains(t, kept, "token a:", "more") // what the first list did not name cannot be kept
+	testkit.Equal(t, "kept lines", strings.Count(kept, " - token "), 39) // the text of a stand-in comment has a space for a break
+
+	partial := d.comment(css + " }")
+	d.board.Fail("PATCH", 0) // the same check reads its own lines back and finds nothing to edit
+	testkit.Equal(t, "the same again", d.comment(css+" }"), partial)
+}
+
 func TestLinkedReadsTheLinksOfTheTicket(t *testing.T) {
 	ctx, state := context.Background(), t.TempDir()
 	t.Setenv("DENDRITE_STATE_DIR", state)

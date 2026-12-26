@@ -1,6 +1,7 @@
 package drift
 
 import (
+	"Dendrite/pkg/ui/penpot/design"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -109,6 +111,36 @@ func (c code) expand(value string, budget *int) []string {
 	for _, d := range defs {
 		*budget--
 		out = append(out, c.expand(value[:at[0]]+d.value+value[at[1]:], budget)...)
+	}
+	return out
+}
+
+// dangling are the var() references in the values of a property that name no property of the code and have no
+// fallback, each once, with the name the code has that looks like it.
+func (c code) dangling(coded []definition) (out []string) {
+	for _, d := range coded {
+		budget := maxExpansions
+		for _, value := range c.expand(d.value, &budget) {
+			for _, ref := range c.unknownRefs(value) {
+				text := fmt.Sprintf("var(--%s) in %s", ref, d.file)
+				if like := c.propNames[design.NameKey(ref)]; len(like) > 0 {
+					text += "; the code has --" + strings.Join(like, ", --")
+				}
+				if !slices.Contains(out, text) {
+					out = append(out, text)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// unknownRefs are the properties a value refers to that the code does not define, fallbacks left out.
+func (c code) unknownRefs(value string) (out []string) {
+	for _, at := range varRef.FindAllStringSubmatchIndex(value, -1) {
+		if name := value[at[2]:at[3]]; len(c.props[name]) == 0 && at[4] < 0 {
+			out = append(out, name)
+		}
 	}
 	return out
 }
