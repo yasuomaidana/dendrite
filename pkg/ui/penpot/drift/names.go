@@ -2,7 +2,6 @@ package drift
 
 import (
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"unicode"
@@ -98,9 +97,4 @@ func (c *comparison) unclearNames() {
 	if len(c.unclear) > 0 {
 		c.rep.unread("names that cannot be told apart: %s", errors.New(strings.Join(c.unclear, ", ")))
 	}
-}
-
-// collides notes that a name of the design may be any of the names of the code.
-func (c *comparison) collides(name string, coded []string) {
-	c.unclear = append(c.unclear, fmt.Sprintf("%s (%s)", name, strings.Join(coded, ", ")))
 }

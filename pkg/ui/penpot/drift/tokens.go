@@ -26,6 +26,11 @@ func (c *comparison) tokens(wanted []*linked) {
 			}
 		}
 	}
+	c.tokenNotes(found)
+}
+
+// tokenNotes says which tokens were not compared, or not completely.
+func (c *comparison) tokenNotes(found map[verdict][]string) {
 	if missing := found[absent]; len(missing) > 0 && len(found) == 1 {
 		for _, name := range missing {
 			delete(c.design, "token "+name)
@@ -48,24 +53,25 @@ func (c *comparison) token(name string, defs []design.Token, designed names) ver
 		coded = append(coded, c.src.props[n]...)
 	}
 	key, shown := "token "+name, designText(defs)
-	v := c.src.judge(defs, coded)
-	// A value that no candidate has is drift however the names belong together. One that some have proves nothing.
-	if v == same && in.unclear || v == partly && len(in.names) > 1 {
-		v = unpaired
-	}
+	v := in.settle(c.src.judge(defs, coded))
 	switch v {
 	case unpaired:
-		properties := make([]string, len(in.names))
-		for i, n := range in.names {
-			properties[i] = "--" + n
-		}
-		c.collides(name, properties)
+		c.unclear = append(c.unclear, fmt.Sprintf("%s (--%s)", name, strings.Join(in.names, ", --")))
 	case same, partly:
 		c.add(key, shown, shown)
 	case differs:
 		c.add(key, shown, codeText(coded, len(in.names) > 1))
 	case absent:
 		c.design[key] = shown
+	}
+	return v
+}
+
+// settle is the verdict on a token when its values were compared with those of every name it may have in the code. A
+// value that none of them has is drift however the names belong together; one that some have proves nothing.
+func (m match) settle(v verdict) verdict {
+	if v == same && m.unclear || v == partly && len(m.names) > 1 {
+		return unpaired
 	}
 	return v
 }

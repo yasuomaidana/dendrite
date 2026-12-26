@@ -1,6 +1,7 @@
 package drift
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -27,25 +28,13 @@ func (c *comparison) components(wanted []*linked) {
 			designed.add(baseName(comp))
 		}
 	}
-	for _, in := range wanted {
-		for _, comp := range in.components {
-			if len(comp.Props) == 0 {
-				continue
-			}
-			in := find(baseName(comp), designed, c.src.fileNames, spelled)
-			if len(in.names) == 0 {
-				without = append(without, design.OneLine(comp.Name))
-				continue
-			}
-			var files []string
-			for _, n := range in.names {
-				files = append(files, c.src.files[n]...)
-			}
-			if in.unclear {
-				c.collides(comp.Name, files)
-			}
-			hidden = append(hidden, c.component(comp, files)...)
+	for _, comp := range withProps(wanted) {
+		in := find(baseName(comp), designed, c.src.fileNames, spelled)
+		if len(in.names) == 0 {
+			without = append(without, design.OneLine(comp.Name))
+			continue
 		}
+		hidden = append(hidden, c.component(comp, in)...)
 	}
 	if len(without) > 0 {
 		c.rep.Notes = append(c.rep.Notes, "components without a Svelte or React file of that name: "+strings.Join(without, ", "))
@@ -55,47 +44,86 @@ func (c *comparison) components(wanted []*linked) {
 	}
 }
 
+// withProps are the linked components that have variant properties.
+func withProps(wanted []*linked) (out []design.Component) {
+	for _, in := range wanted {
+		for _, comp := range in.components {
+			if len(comp.Props) > 0 {
+				out = append(out, comp)
+			}
+		}
+	}
+	return out
+}
+
 // baseName is the name of a component without its path.
 func baseName(c design.Component) string { return c.Name[strings.LastIndex(c.Name, "/")+1:] }
 
-// component compares one component with the props and states of all files that carry its name. It returns the
-// properties that are missing there without proof that the code has none.
-func (c *comparison) component(comp design.Component, files []string) (hidden []string) {
-	var props, drawn []string
-	open := false
-	for _, f := range files {
+// surface is what the files of a component show of it.
+type surface struct {
+	files, props, drawn []string
+	// open means that there may be props the files do not show.
+	open bool
+}
+
+// surface reads the files that may be the component.
+func (c *comparison) surface(in match) (out surface, err error) {
+	for _, n := range in.names {
+		out.files = append(out.files, c.src.files[n]...)
+	}
+	for _, f := range out.files {
 		spec, err := penpot.NewParser().ParseFile(filepath.Join(c.src.dir, f))
 		if err != nil {
-			c.rep.unread("%s", err)
-			return nil
+			return out, err
 		}
-		props, drawn, open = append(props, spec.Props...), append(drawn, spec.States...), open || spec.OpenProps
+		out.props, out.drawn, out.open = append(out.props, spec.Props...), append(out.drawn, spec.States...), out.open || spec.OpenProps
 	}
-	has := "none"
-	if len(props) > 0 {
-		has = strings.Join(props, ", ")
+	return out, nil
+}
+
+// component compares one component with the props and states of all files that carry its name. It returns the
+// properties that are missing there without proof that the code has none.
+func (c *comparison) component(comp design.Component, in match) (hidden []string) {
+	has, err := c.surface(in)
+	if err != nil {
+		c.rep.unread("%s", err)
+		return nil
 	}
-	designed, coded := names{}, namesOf(props)
+	files := strings.Join(has.files, ", ")
+	if in.unclear {
+		c.unclear = append(c.unclear, fmt.Sprintf("%s (%s)", comp.Name, files))
+	}
+	designed := names{}
 	for _, p := range comp.Props {
 		designed.add(p.Name)
 	}
-	drawn = slices.Concat(resting, drawn, props) // a state can be a prop of its own: disabled
 	for _, p := range comp.Props {
-		key, shown := fmt.Sprintf("prop %s.%s", comp.Name, p.Name), strings.Join(p.Values, "|")
-		in := find(p.Name, designed, coded, spelled)
-		if in.unclear {
-			c.collides(comp.Name+"."+p.Name, in.names)
-		}
-		switch {
-		case len(in.names) > 0 || allIn(p.Values, drawn):
+		name, shown := comp.Name+"."+p.Name, strings.Join(p.Values, "|")
+		key, prop := "prop "+name, find(p.Name, designed, namesOf(has.props), spelled)
+		switch v := has.judge(p, prop); {
+		case prop.unclear:
+			c.unclear = append(c.unclear, fmt.Sprintf("%s (%s)", name, strings.Join(prop.names, ", ")))
+		case v == unknown:
+			hidden = append(hidden, fmt.Sprintf("%s (%s)", name, files))
+		case v == absent:
+			c.add(key, shown, fmt.Sprintf("no such prop: it has %s (%s)", cmp.Or(strings.Join(has.props, ", "), "none"), files))
+		case !in.unclear: // else the prop may be another component's
 			c.add(key, shown, shown)
-		case open || allIn(p.Values, slices.Concat(drawn, interaction)):
-			hidden = append(hidden, fmt.Sprintf("%s.%s (%s)", comp.Name, p.Name, strings.Join(files, ", ")))
-		default:
-			c.add(key, shown, fmt.Sprintf("no such prop: it has %s (%s)", has, strings.Join(files, ", ")))
 		}
 	}
 	return hidden
+}
+
+// judge says whether the files show a property of the design: as a prop, or because it only names states.
+func (s surface) judge(p design.Prop, prop match) verdict {
+	drawn := slices.Concat(resting, s.drawn, s.props) // a state can be a prop of its own: disabled
+	switch {
+	case len(prop.names) > 0 || allIn(p.Values, drawn):
+		return same
+	case s.open || allIn(p.Values, slices.Concat(drawn, interaction)):
+		return unknown
+	}
+	return absent
 }
 
 func hasName(names []string, want string) bool {

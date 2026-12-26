@@ -1,6 +1,7 @@
 package drift
 
 import (
+	"strings"
 	"testing"
 
 	"Dendrite/pkg/testkit"
@@ -29,5 +30,18 @@ func TestCommentKeepsWhatWasNotComparedAgain(t *testing.T) {
 			}
 			testkit.Equal(t, "the mark of a complete list", mark == c.rep.Fingerprint(), !c.rep.Incomplete || c.want == "")
 		})
+	}
+}
+
+// What an unclear name is compared with may be something else, so its agreement does not end a known difference.
+func TestAnUnclearNameIsNotCompared(t *testing.T) {
+	button := map[string]string{"icon-button.tsx": `export const X = ({ size }) => <b>{size}</b>;`, "Iconbutton.tsx": `export const X = ({ tone }) => <b>{tone}</b>;`}
+	tag := map[string]string{"Tag.tsx": `export const Tag = ({ iconleft }) => <b>{iconleft}</b>;`}
+	for want, rep := range map[string]*Report{
+		"prop iconButTon.gone": check(t, button, designFile("", variant("1", "iconButTon", "tone", "x"), variant("2", "iconButTon", "gone", "x"))),
+		"":                     check(t, tag, designFile("", variant("1", "Tag", "Icon Left", "x"), variant("2", "Tag", "iconLe-ft", "x"))),
+	} {
+		testkit.Equal(t, "compared", strings.Join(rep.compared, ", "), want)
+		testkit.Equal(t, "incomplete", rep.Incomplete, true)
 	}
 }

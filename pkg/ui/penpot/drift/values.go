@@ -7,6 +7,7 @@ import (
 	"go/types"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -36,11 +37,10 @@ func compare(kind, designed, coded string) verdict {
 	return differs
 }
 
-// weights are the names of the CSS font weights, as Penpot takes them.
+// weights are the numbers of the CSS font weights and their names, as Penpot takes them.
 var weights = map[string]string{
-	"thin": "100", "hairline": "100", "extralight": "200", "ultralight": "200", "light": "300",
-	"normal": "400", "regular": "400", "medium": "500", "semibold": "600", "demibold": "600", "bold": "700",
-	"extrabold": "800", "ultrabold": "800", "black": "900", "heavy": "900", "extrablack": "950", "ultrablack": "950",
+	"100": "thin hairline", "200": "extralight ultralight", "300": "light", "400": "normal regular", "500": "medium",
+	"600": "semibold demibold", "700": "bold", "800": "extrabold ultrabold", "900": "black heavy", "950": "extrablack ultrablack",
 }
 
 // compareWeights judges two canonical font weights. Penpot also takes "bold italic"; when only one side says italic
@@ -61,8 +61,10 @@ func compareWeights(designed, coded string) verdict {
 func weight(s string) (number string, italic bool) {
 	s, italic = strings.CutSuffix(s, "italic")
 	s = strings.NewReplacer(" ", "", "-", "", "_", "").Replace(s)
-	if n, ok := weights[s]; ok {
-		return n, italic
+	for n, named := range weights {
+		if slices.Contains(strings.Fields(named), s) {
+			return n, italic
+		}
 	}
 	return s, italic
 }
