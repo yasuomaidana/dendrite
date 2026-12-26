@@ -86,13 +86,19 @@ type Options struct {
 // its words would count twice in the search.
 func StepText(s decompose.Step) string {
 	said, check := squeeze(s.Action+" "+s.Target.Name), squeeze(s.ExpectedAssertion)
-	if check != "" && strings.EqualFold(said, check+" "+check) {
+	if check != "" && sameWords(said, check+" "+check) {
 		said = check // a check of one word is the splitter's action and its target
 	}
-	if strings.EqualFold(said, check) {
+	if sameWords(said, check) {
 		check = ""
 	}
 	return squeeze(s.Keyword + " " + said + " " + check)
+}
+
+// sameWords compares without case. The rule splitter lowers the action, and a few letters lower to one that does
+// not fold back (İ to i), so the lowered texts are compared as well.
+func sameWords(a, b string) bool {
+	return strings.EqualFold(a, b) || strings.ToLower(a) == strings.ToLower(b)
 }
 
 // squeeze makes every run of white space one space.

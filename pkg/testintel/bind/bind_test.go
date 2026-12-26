@@ -160,5 +160,8 @@ func TestStepTextOfTheRuleSplitterHoldsItsWordsOnce(t *testing.T) {
 		"The banner shows": "then the banner shows",
 		"Then it works":    "then it works",
 		"Then works":       "then works",
+		// The splitter lowers the first word, and İ lowers to an i that does not fold back to it.
+		"İstanbul shows the map": "then istanbul shows the map",
+		"Then İyi":               "then İyi",
 	}, func(in string) string { return StepText(decompose.Split(in)[0]) })
 }
