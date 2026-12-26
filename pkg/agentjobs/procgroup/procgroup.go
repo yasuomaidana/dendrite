@@ -15,6 +15,9 @@ import (
 // DefaultDrain is how long children of a command that has ended may keep its output open.
 const DefaultDrain = 2 * time.Second
 
+// takeAfterDrain is how much output, already written, a copy still takes once the drain is over.
+const takeAfterDrain = 16 << 20
+
 // Incomplete marks, in the output itself, a run whose output was cut.
 const Incomplete = "output_incomplete"
 
@@ -24,7 +27,7 @@ const Incomplete = "output_incomplete"
 // is killed, and a run that ended with status 0 is reported as exec.ErrWaitDelay: its output may
 // be incomplete, so it is not a success. A drain of 0 or less means DefaultDrain.
 func Run(cmd *exec.Cmd, stdout, stderr io.Writer, drain time.Duration) error {
-	return run(cmd, stdout, stderr, drain, os.Pipe)
+	return run(cmd, stdout, stderr, drain, takeAfterDrain, os.Pipe)
 }
 
 // ExitCode is the exit status err stands for: 0 for nil, 1 when the command gave none.
@@ -39,7 +42,7 @@ func ExitCode(err error) int {
 	return 0
 }
 
-func run(cmd *exec.Cmd, stdout, stderr io.Writer, drain time.Duration, pipe func() (*os.File, *os.File, error)) error {
+func run(cmd *exec.Cmd, stdout, stderr io.Writer, drain time.Duration, take int, pipe func() (*os.File, *os.File, error)) error {
 	if drain <= 0 {
 		drain = DefaultDrain
 	}
@@ -68,10 +71,7 @@ func run(cmd *exec.Cmd, stdout, stderr io.Writer, drain time.Duration, pipe func
 	}
 	cut := make(chan bool, len(sinks))
 	for i, sink := range sinks {
-		go func() {
-			_, err := io.Copy(sink, ends[2*i])
-			cut <- err != nil
-		}()
+		go func() { cut <- copyOutput(sink, ends[2*i], take) }()
 	}
 	err := cmd.Wait()
 	_, _ = ends[1].Close(), ends[len(ends)-1].Close()
@@ -86,8 +86,7 @@ func run(cmd *exec.Cmd, stdout, stderr io.Writer, drain time.Duration, pipe func
 }
 
 // outputEnded waits for every copy and reports whether each one reached the end of its output.
-// After drain the copies stop waiting for more: they still take what was already written, so a
-// late copy loses nothing, and only output that a process still holds open counts as cut.
+// After drain the copies stop waiting for more output (see copyOutput).
 func outputEnded(ends []*os.File, cut <-chan bool, copies int, drain time.Duration) bool {
 	timer := time.AfterFunc(drain, func() {
 		for i := 0; i < len(ends); i += 2 {
@@ -102,4 +101,42 @@ func outputEnded(ends []*os.File, cut <-chan bool, copies int, drain time.Durati
 		}
 	}
 	return ended
+}
+
+// copyOutput copies r to sink until the output ends and reports whether it was cut. When the read
+// deadline passes it stops waiting for more, but it still takes what is already written, with
+// reads that never wait: a late copy or a slow sink loses nothing. The output is cut only when a
+// process still holds it open, when more than take bytes were waiting (a child that writes without
+// end), or when the sink refuses it.
+func copyOutput(sink io.Writer, r *os.File, take int) bool {
+	_, err := io.Copy(sink, r)
+	if !errors.Is(err, os.ErrDeadlineExceeded) {
+		return err != nil
+	}
+	// A read after its deadline fails before it looks at the pipe, so the deadline goes first.
+	_ = r.SetReadDeadline(time.Time{})
+	buf := make([]byte, 32<<10)
+	for taken := 0; taken < take; {
+		n, err := readNow(r, buf)
+		if n <= 0 {
+			return err != nil // the end of the output, or nothing there while a process holds it
+		}
+		if _, err := sink.Write(buf[:n]); err != nil {
+			return true
+		}
+		taken += n
+	}
+	return true
+}
+
+// readNow reads what is in the pipe at this moment and never waits: 0 bytes and no error is the
+// end of the output, an error means there is nothing to read yet.
+func readNow(r *os.File, buf []byte) (n int, err error) {
+	conn, _ := r.SyscallConn() // it fails only for a nil file
+	connErr := conn.Read(func(fd uintptr) bool {
+		for n, err = syscall.Read(int(fd), buf); err == syscall.EINTR; n, err = syscall.Read(int(fd), buf) {
+		}
+		return true
+	})
+	return n, errors.Join(err, connErr)
 }

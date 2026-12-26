@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -22,24 +23,70 @@ func script(t *testing.T, ctx context.Context, body string) *exec.Cmd {
 	return exec.CommandContext(ctx, path)
 }
 
-// slowWriter takes its time for every write, as a starved copy does on a loaded machine.
+// slowWriter takes its time for every write, as a starved copy does on a loaded machine. The buffer
+// is a named field, so that io.Copy has to use Write.
 type slowWriter struct {
-	bytes.Buffer
+	buf   bytes.Buffer
 	delay time.Duration
 }
 
 func (w *slowWriter) Write(p []byte) (int, error) {
 	time.Sleep(w.delay)
-	return w.Buffer.Write(p)
+	return w.buf.Write(p)
 }
 
 // When only our own copy is late (no process holds the output any more), the output is complete
-// and the run keeps its exit status, however long the copy takes.
+// and the run keeps its exit status, however long the copy takes and however much is waiting.
 func TestRunJudgesTheOutputNotTheSpeedOfTheCopy(t *testing.T) {
 	out, errOut := &slowWriter{delay: 400 * time.Millisecond}, &slowWriter{delay: 400 * time.Millisecond}
 	err := Run(script(t, context.Background(), "echo one\necho two >&2\nexit 0\n"), out, errOut, 50*time.Millisecond)
-	if err != nil || out.String() != "one\n" || errOut.String() != "two\n" {
-		t.Errorf("err = %v, stdout = %q, stderr = %q", err, out.String(), errOut.String())
+	if err != nil || out.buf.String() != "one\n" || errOut.buf.String() != "two\n" {
+		t.Errorf("err = %v, stdout = %q, stderr = %q", err, out.buf.String(), errOut.buf.String())
+	}
+
+	// 60000 bytes fit in the pipe: all of it is written and the command has ended before the slow
+	// copy has taken its first part.
+	big := &slowWriter{delay: 300 * time.Millisecond}
+	err = Run(script(t, context.Background(), "head -c 60000 /dev/zero | tr '\\0' 'x'\nexit 0\n"), big, big, 50*time.Millisecond)
+	if err != nil || big.buf.Len() != 60000 {
+		t.Errorf("err = %v, %d of 60000 bytes copied: %.80q", err, big.buf.Len(), big.buf.String())
+	}
+}
+
+// A child that writes without end is stopped too: the copy takes a limited amount after the
+// drain, the run is marked as cut and the child is killed.
+func TestRunStopsAChildThatWritesForEver(t *testing.T) {
+	sink := &slowWriter{delay: 200 * time.Millisecond}
+	cmd := script(t, context.Background(), "yes line &\nexit 0\n")
+	start := time.Now()
+	err := run(cmd, sink, sink, 100*time.Millisecond, 1, os.Pipe)
+	if !errors.Is(err, exec.ErrWaitDelay) || !strings.Contains(sink.buf.String(), Incomplete) || time.Since(start) > 30*time.Second {
+		t.Errorf("err = %v after %s, marked = %v", err, time.Since(start), strings.Contains(sink.buf.String(), Incomplete))
+	}
+	for deadline := time.Now().Add(20 * time.Second); syscall.Kill(-cmd.Process.Pid, 0) == nil; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the child that writes for ever is still running")
+		}
+	}
+}
+
+// brokenAfter accepts its first write slowly and refuses every later one.
+type brokenAfter struct{ writes int }
+
+func (w *brokenAfter) Write(p []byte) (int, error) {
+	if w.writes++; w.writes > 1 {
+		return 0, os.ErrClosed
+	}
+	time.Sleep(300 * time.Millisecond)
+	return len(p), nil
+}
+
+// Output that cannot be written after the drain is cut output, not a success.
+func TestRunReportsOutputItCouldNotWriteAfterTheDrain(t *testing.T) {
+	var errOut bytes.Buffer
+	cmd := script(t, context.Background(), "head -c 60000 /dev/zero\nexit 0\n")
+	if err := Run(cmd, &brokenAfter{}, &errOut, 50*time.Millisecond); !errors.Is(err, exec.ErrWaitDelay) {
+		t.Errorf("err = %v, want exec.ErrWaitDelay", err)
 	}
 }
 
@@ -111,7 +158,7 @@ func TestRunReportsAPipeThatCannotBeOpened(t *testing.T) {
 			return r, w, err
 		}
 		var out, errOut bytes.Buffer
-		if err := run(script(t, context.Background(), "exit 0\n"), &out, &errOut, 0, pipe); !errors.Is(err, os.ErrInvalid) {
+		if err := run(script(t, context.Background(), "exit 0\n"), &out, &errOut, 0, takeAfterDrain, pipe); !errors.Is(err, os.ErrInvalid) {
 			t.Errorf("pipe %d: err = %v", failAt, err)
 		}
 		for _, f := range opened {
