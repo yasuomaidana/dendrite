@@ -16,6 +16,7 @@ All notable changes to Dendrite are listed here. The format follows [Keep a Chan
 
 ### Fixed
 
+- **`dendrite test plan` uses the available models (958):** the command and the `dendrite_test_plan` MCP tool asked the gateway for its models without the master key, so every plan fell back to the rule-based splitter.
 - **`work gc` no longer deletes the only copy of unmerged commits (DEN-978):** a branch whose upstream was deleted counted as finished, so `work gc`, `work done` and the automatic cleanup of `session resume`/`checkpoint` could delete commits that were never merged or pushed. Such a branch is now removed only when its work is merged or another remote branch still holds it; otherwise it is kept and reported.
 
 ## [0.1.0] - 2026-11-26
