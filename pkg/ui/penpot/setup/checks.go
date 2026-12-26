@@ -13,6 +13,7 @@ import (
 	"Dendrite/pkg/coreclient"
 	"Dendrite/pkg/directive"
 	"Dendrite/pkg/env/bootstrap"
+	"Dendrite/pkg/npmlauncher"
 	"Dendrite/pkg/personalcontext/canvas"
 	"Dendrite/pkg/rag"
 	"Dendrite/pkg/sidecar"
@@ -34,7 +35,7 @@ func allProbes() []probe {
 		{name: "hook", run: hook},
 		{name: "interactive penpot", run: interactive},
 		{name: "test commands", run: testCommands},
-		{name: "browser tests", run: program("npx", "install Node.js, which has npx (https://nodejs.org)")},
+		{name: "browser tests", run: browserTests},
 		{name: "load tests", run: program("k6", "install k6 (https://grafana.com/docs/k6/latest/set-up/install-k6)")},
 		{name: coreclient.BinaryName, run: helper(coreclient.BinaryName, "reads the props of components")},
 		{name: rag.SidecarBinary, run: helper(rag.SidecarBinary, "finds components and test helpers")},
@@ -171,6 +172,15 @@ func program(name, fix string) func(context.Context, Options) Check {
 		_, err := exec.LookPath(name)
 		return err
 	})
+}
+
+func browserTests(ctx context.Context, _ Options) Check {
+	launcher, err := npmlauncher.Command(ctx)
+	if err != nil {
+		return Check{Status: Warning, Detail: "optional: " + err.Error(),
+			Fix: "install Bun (https://bun.com) or Node.js (https://nodejs.org), or set " + npmlauncher.Env + " to the one that is installed (docs/guides/mcp-upstreams.md)"}
+	}
+	return Check{Status: OK, Detail: launcher.Args[0] + " starts them"}
 }
 
 func helper(name, use string) func(context.Context, Options) Check {

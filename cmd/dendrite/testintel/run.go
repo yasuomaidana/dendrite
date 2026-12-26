@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"Dendrite/cmd/dendrite/internal/cli"
+	"Dendrite/pkg/npmlauncher"
 	"Dendrite/pkg/testintel/run"
 
 	"github.com/spf13/cobra"
@@ -32,9 +33,11 @@ func NewRunCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "run [specs...]",
 		Short: "Run end-to-end tests with Playwright (--e2e) or a load test from a HAR with k6 (--load)",
-		Long: "--e2e runs `npx playwright test --reporter=json` in --dir and writes the result as JSON to --out.\n" +
+		Long: "--e2e runs `playwright test --reporter=json` in --dir and writes the result as JSON to --out.\n" +
 			"--load converts --from-har with har-to-k6, adds the --threshold checks and runs k6; it fails when a\n" +
-			"threshold does not hold. No model is called: regressions are plain tool runs.",
+			"threshold does not hold. No model is called: regressions are plain tool runs.\n" +
+			"Playwright and har-to-k6 are started with bunx when Bun is installed, otherwise with npx; set\n" +
+			npmlauncher.Env + " to bun or npx to choose (docs/guides/mcp-upstreams.md).",
 		Example: "dendrite test run --e2e --dir ../web-app e2e/login.spec.ts\n" +
 			"dendrite test run --load --from-har e2e.har --threshold 'http_req_duration=p(95)<500' --vus 5 --duration 30s",
 		RunE: func(cmd *cobra.Command, args []string) error {

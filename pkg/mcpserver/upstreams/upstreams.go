@@ -1,6 +1,6 @@
 // Package upstreams adds the tools of external MCP servers to Dendrite's: the Playwright test server, and Penpot's
 // own MCP server for a person who has Penpot open in a browser. Both are off until they are named, so the server
-// starts at once and needs no Node.js, no network and no Penpot.
+// starts at once and needs no Bun or Node.js, no network and no Penpot.
 package upstreams
 
 import (
@@ -16,6 +16,7 @@ import (
 	"github.com/yasuomaidana/dendrite-mcp-hub/pkg/testhub"
 	"github.com/yasuomaidana/dendrite-mcp-hub/pkg/upstream"
 
+	"Dendrite/pkg/npmlauncher"
 	"Dendrite/pkg/statedir"
 )
 
@@ -27,7 +28,7 @@ const (
 )
 
 const (
-	// connectTimeout is long enough for npx to download a package on a slow network.
+	// connectTimeout is long enough for bunx or npx to download a package on a slow network.
 	connectTimeout = time.Minute
 	// callTimeout is long enough for the first start of a browser, which takes longer than the 30 s that the
 	// transport gives a call without a deadline.
@@ -37,11 +38,11 @@ const (
 // known lists every upstream, all of them off.
 func known() []upstream.Entry {
 	dir, _ := os.Getwd() // without one the output is not kept apart by working copy
-	browser := testhub.PlaywrightChild(testhub.PlaywrightOptions{
+	browser := npmlauncher.Playwright(testhub.PlaywrightOptions{
 		OutputDir: filepath.Join(statedir.Resolve(".dendrite/playwright"), filepath.Base(dir)),
 	})
 	return []upstream.Entry{
-		{Name: browser.Prefix, Command: browser.Command, Args: browser.Args, PassEnv: browser.PassEnv, Disabled: true},
+		{Name: browser.Prefix, Command: browser.Command, Args: browser.Args, PassEnv: browser.PassEnv, Problem: browser.Problem, Disabled: true},
 		upstream.OfficialPenpot(),
 	}
 }
