@@ -144,5 +144,24 @@ func TestSuggestions(t *testing.T) {
 }
 
 func TestStepText(t *testing.T) {
-	testkit.Equal(t, "text", StepText(step("when", "open", "ui", "  the   page ", "")), "when open the page")
+	for in, want := range map[decompose.Step]string{
+		step("when", "open", "ui", "  the   page ", ""):                            "when open the page",
+		step("then", "see", "ui", "the reports page", "the reports page is shown"): "then see the reports page the reports page is shown",
+		step("then", "see", "ui", "the reports page", "See  the reports page "):    "then see the reports page",
+		step("then", "check", "http", "status", "status is 200"):                   "then check status status is 200",
+	} {
+		testkit.Equal(t, "text", StepText(in), want)
+	}
+}
+
+func TestStepTextOfTheRuleSplitterHoldsItsWordsOnce(t *testing.T) {
+	testkit.Table(t, map[string]string{
+		"its background should be the primary colour": "then its background should be the primary colour",
+		"The banner shows": "then the banner shows",
+		"Then it works":    "then it works",
+		"Then works":       "then works",
+		// The splitter lowers the first word, and İ lowers to an i that does not fold back to it.
+		"İstanbul shows the map": "then istanbul shows the map",
+		"Then İyi":               "then İyi",
+	}, func(in string) string { return StepText(decompose.Split(in)[0]) })
 }

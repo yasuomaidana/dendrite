@@ -41,7 +41,7 @@ func TestPlanTable(t *testing.T) {
 	testkit.Equal(t, "exit", code, 0)
 	testkit.Contains(t, squeeze(out),
 		"when they log in REUSE loginAs (e2e/helpers/auth, e2e/helpers/auth.ts:4) 0.90",
-		"then they see the dashboard they see the dashboard CREATE_NEW new Go t.Helper() function theySeeTheDashboard in internal/testkit/testkit.go 0.00",
+		"then they see the dashboard CREATE_NEW new Go t.Helper() function theySeeTheDashboard in internal/testkit/testkit.go 0.00",
 		"steps by rule-splitter (degraded); reuse rate 33%",
 		"DEGRADED (generate): the rule-based splitter wrote the steps",
 		"DEGRADED (bind): the sidecar ranked without vectors or without a reranker")
