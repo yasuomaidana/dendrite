@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"Dendrite/pkg/directive"
+	"Dendrite/pkg/env/bootstrap/skills"
 	"Dendrite/pkg/testkit"
 	"context"
 	"os"
@@ -293,7 +294,19 @@ func TestPrepareWritesTheREASkillForEveryAgent(t *testing.T) {
 			t.Errorf("%s: %v", path, err)
 		}
 	}
-	if len(created) != 2*len(skillDirs) {
-		t.Errorf("created %v: want the workflow and REA skill in each of %v", created, skillDirs)
+	if len(created) != 3*len(skillDirs) {
+		t.Errorf("created %v: want the workflow, REA and design skill in each of %v", created, skillDirs)
 	}
+}
+
+func TestPrepareWritesTheDesignSkillForEveryAgentOnce(t *testing.T) {
+	root := t.TempDir()
+	created, _, err := syncWorkflowSkill(root, false)
+	testkit.Check(t, err)
+	for _, dir := range skillDirs {
+		testkit.Contains(t, strings.Join(created, "\n"), filepath.Join(filepath.FromSlash(dir), skills.Design, "SKILL.md"))
+	}
+	created, updated, err := syncWorkflowSkill(root, false)
+	testkit.Check(t, err)
+	testkit.Equal(t, "files changed by a second run", len(created)+len(updated), 0)
 }

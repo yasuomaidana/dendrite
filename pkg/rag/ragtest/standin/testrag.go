@@ -22,7 +22,7 @@ func testModels() (embedder, reranker string) {
 	return embedder, reranker
 }
 
-func testIndex(_ request, p params, resp map[string]interface{}) {
+func testIndex(p params) object {
 	embedder, _ := testModels()
 	counts := map[string]int{}
 	for _, raw := range p.Chunks {
@@ -30,11 +30,11 @@ func testIndex(_ request, p params, resp map[string]interface{}) {
 		_ = json.Unmarshal(raw, &c)
 		counts[c.Namespace]++
 	}
-	resp["result"] = map[string]interface{}{"namespaces": counts, "embedder_used": embedder}
+	return object{"namespaces": counts, "embedder_used": embedder}
 }
 
 // testBind answers every step but "no answer".
-func testBind(_ request, p params, resp map[string]interface{}) {
+func testBind(p params) object {
 	var results []interface{}
 	for _, st := range p.Steps {
 		if st.Text == "no answer" {
@@ -43,7 +43,7 @@ func testBind(_ request, p params, resp map[string]interface{}) {
 		results = append(results, bindStep(st.ID, st.Text, p.Thresholds.Reuse))
 	}
 	embedder, reranker := testModels()
-	resp["result"] = map[string]interface{}{"results": results, "embedder_used": embedder, "reranker_used": reranker,
+	return object{"results": results, "embedder_used": embedder, "reranker_used": reranker,
 		"degraded": os.Getenv("STANDIN_DEGRADED") != ""}
 }
 

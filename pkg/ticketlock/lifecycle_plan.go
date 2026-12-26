@@ -4,6 +4,7 @@ import (
 	"Dendrite/pkg/fsutil"
 	"Dendrite/pkg/store/segmented"
 	"Dendrite/pkg/tracker"
+	"Dendrite/pkg/ui/penpot/design"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -188,6 +189,8 @@ type Context struct {
 	Plan               *Plan    `json:"plan,omitempty"`
 	// Files are the paths the description and the plan mention, to search the code index for.
 	Files []string `json:"files"`
+	// Design is what the ticket's Penpot links point to.
+	Design *design.Context `json:"design,omitempty"`
 }
 
 var (
@@ -243,8 +246,17 @@ func acceptanceCriteria(descHTML string) []string {
 	return out
 }
 
-// QueryContext gathers a ticket's description, acceptance criteria, plan and the files it names.
+// QueryContext gathers what an agent needs to start on a ticket: its Describe and the design it links.
 func (l *Lifecycle) QueryContext(ctx context.Context, ref string) (Context, error) {
+	out, err := l.Describe(ctx, ref)
+	if err == nil && l.Design != nil {
+		out.Design = l.Design(ctx, out.Ticket)
+	}
+	return out, err
+}
+
+// Describe gathers a ticket's description, acceptance criteria, plan and the files it names, from Plane only.
+func (l *Lifecycle) Describe(ctx context.Context, ref string) (Context, error) {
 	st, issue, err := l.Board.Status(ctx, ref)
 	if err != nil {
 		return Context{}, err

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"Dendrite/pkg/env"
+	"Dendrite/pkg/fsutil"
 	"Dendrite/pkg/planesvc"
 	"Dendrite/pkg/tracker"
 	"Dendrite/pkg/tracker/plane"
@@ -54,9 +55,8 @@ func NewPenpotUIBridge(planeClient *plane.Client, endpoint string) *PenpotUIBrid
 	}
 
 	// Default persistence location
-	defaultStorage := statedir.Resolve(filepath.Join(".dendrite", "canvas_relations.json"))
 	if _, err := os.Stat(statedir.Resolve(".dendrite")); err == nil {
-		bridge.storagePath = defaultStorage
+		bridge.storagePath = defaultStorage()
 		_ = bridge.load()
 	}
 
@@ -97,12 +97,30 @@ func (b *PenpotUIBridge) saveLocked() error {
 	if b.storagePath == "" {
 		return nil
 	}
+	return b.alone(func() error {
+		b.keepFrameLinksLocked()
+		return b.writeLocked()
+	})
+}
+
+// alone runs change, which reads the store and writes it back, while no other process does the same.
+func (b *PenpotUIBridge) alone(change func() error) error {
 	_ = os.MkdirAll(filepath.Dir(b.storagePath), 0755)
+	release, err := fsutil.Lock(b.storagePath + ".lock")
+	if err != nil {
+		return err
+	}
+	defer release()
+	return change()
+}
+
+// writeLocked writes the relations as they are in memory. A reader sees the old store or the new one, never a part.
+func (b *PenpotUIBridge) writeLocked() error {
 	data, err := json.MarshalIndent(b.relations, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(b.storagePath, data, 0644)
+	return fsutil.WriteFileAtomic(b.storagePath, data)
 }
 
 // RelateTicketToFeature establishes and persists a relationship between a Plane ticket and UI feature.
@@ -176,7 +194,10 @@ func (b *PenpotUIBridge) ListTicketRelations() []*TicketFeatureRelation {
 	defer b.mu.RUnlock()
 
 	list := make([]*TicketFeatureRelation, 0, len(b.relations))
-	for _, r := range b.relations {
+	for key, r := range b.relations {
+		if key == projectKey {
+			continue
+		}
 		cpy := *r
 		list = append(list, &cpy)
 	}

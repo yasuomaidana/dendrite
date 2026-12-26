@@ -21,11 +21,16 @@ const (
 	// TokenEnv and BaseURLEnv name the environment the client is built from.
 	TokenEnv   = "PENPOT_ACCESS_TOKEN"
 	BaseURLEnv = "PENPOT_BACKEND_URL"
-	maxBody    = 8 << 20
 )
+
+// maxBody bounds an answer. A file of a large design is tens of megabytes.
+var maxBody int64 = 64 << 20
 
 // ErrNoToken means no access token is configured.
 var ErrNoToken = errors.New("penpot: " + TokenEnv + " is empty (create one in Penpot: Profile > Access tokens)")
+
+// ErrUnreachable means Penpot did not answer at all.
+var ErrUnreachable = errors.New("no answer")
 
 // Error is a Penpot RPC failure. It never carries the token.
 type Error struct {
@@ -87,15 +92,18 @@ func (c *Client) Call(ctx context.Context, command string, params, out any) erro
 	req.Header.Set("Accept", "application/json")
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("penpot rpc %s: %w", command, redact(err, c.token))
+		return fmt.Errorf("penpot rpc %s: %w: %w", command, ErrUnreachable, redact(err, c.token))
 	}
 	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	if err != nil {
 		return fmt.Errorf("penpot rpc %s: reading answer: %w", command, err)
 	}
+	if int64(len(raw)) > maxBody {
+		return fmt.Errorf("penpot rpc %s: the answer is larger than %d MB", command, maxBody>>20)
+	}
 	if resp.StatusCode/100 != 2 {
-		return failure(command, resp.StatusCode, raw)
+		return c.failure(command, resp.StatusCode, raw)
 	}
 	if out == nil || len(bytes.TrimSpace(raw)) == 0 {
 		return nil
@@ -113,20 +121,25 @@ func orEmpty(params any) any {
 	return params
 }
 
-// failure reads Penpot's {"type": ..., "hint": ...} error body when there is one.
-func failure(command string, status int, raw []byte) *Error {
+// failure reads Penpot's {"type": ..., "hint": ...} error body when there is one. The answer may repeat the request, so
+// the token is taken out of it.
+func (c *Client) failure(command string, status int, raw []byte) *Error {
 	e := &Error{Command: command, Status: status}
 	var body struct {
 		Type string `json:"type"`
 		Hint string `json:"hint"`
 	}
 	if json.Unmarshal(raw, &body) == nil {
-		e.Type, e.Hint = body.Type, body.Hint
+		e.Type, e.Hint = hide(body.Type, c.token), hide(body.Hint, c.token)
 	}
 	return e
 }
 
 // redact keeps the token out of transport errors.
 func redact(err error, token string) error {
-	return errors.New(strings.ReplaceAll(err.Error(), token, "[token]"))
+	return errors.New(hide(err.Error(), token))
+}
+
+func hide(text, token string) string {
+	return strings.ReplaceAll(text, token, "[token]")
 }

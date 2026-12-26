@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"Dendrite/pkg/synapse"
+	"Dendrite/pkg/testkit"
 )
 
 // inSynapses makes the repository belong to the given synapses for the length of the test.
@@ -145,7 +146,12 @@ func TestPrepareInstallsTheLockHooksAndMCPConfigs(t *testing.T) {
 	if _, err := NewPreparer().Prepare(context.Background(), PrepareOptions{ProjectPath: root, SyncSkills: true}); err != nil {
 		t.Fatal(err)
 	}
-	for _, rel := range []string{".githooks/pre-commit", ".mcp.json", ".agents/mcp.json", ".ai/mcp/mcp.json", ".claude/settings.json"} {
+	for _, h := range gitHooks {
+		if _, err := os.Stat(filepath.Join(root, h.path())); err != nil {
+			t.Errorf("prepare did not install the %s hook: %v", h.name, err)
+		}
+	}
+	for _, rel := range []string{".mcp.json", ".agents/mcp.json", ".ai/mcp/mcp.json", ".claude/settings.json"} {
 		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); err != nil {
 			t.Errorf("prepare did not write %s: %v", rel, err)
 		}
@@ -172,4 +178,18 @@ func TestPrepareDoesNotTouchHooksOrMCPInADryRun(t *testing.T) {
 			t.Errorf("a dry run wrote %s", rel)
 		}
 	}
+}
+
+func TestMissingAgentFiles(t *testing.T) {
+	root := t.TempDir()
+	testkit.Equal(t, "missing before prepare", len(MissingAgentFiles(root)), len(mcpConfigPaths)+len(skillDirs))
+	_, _, err := syncWorkflowSkill(root, false)
+	testkit.Check(t, err)
+	_, _, err = writeMCPConfigs(root, false)
+	testkit.Check(t, err)
+	testkit.Equal(t, "missing after prepare", strings.Join(MissingAgentFiles(root), " "), "")
+
+	testkit.WriteFile(t, filepath.Join(root, ".mcp.json"), `{"mcpServers":{"other":{}}}`, 0o644)
+	testkit.WriteFile(t, filepath.Join(root, ".agents", "mcp.json"), `{broken`, 0o644)
+	testkit.Equal(t, "configurations without dendrite", strings.Join(MissingAgentFiles(root), " "), ".mcp.json .agents/mcp.json")
 }

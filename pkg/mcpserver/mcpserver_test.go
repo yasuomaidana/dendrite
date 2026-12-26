@@ -5,6 +5,7 @@ import (
 	"Dendrite/pkg/mcpserver/mcptest"
 	"Dendrite/pkg/projectid"
 	"Dendrite/pkg/synapse"
+	"Dendrite/pkg/ui/penpot/rpc"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -387,6 +389,16 @@ func TestDefaultProbeSpecsOnlyReadOnlyRegisteredTools(t *testing.T) {
 			if strings.Contains(spec.Tool, w) {
 				t.Errorf("probe spec %s is a writer", spec.Tool)
 			}
+		}
+	}
+}
+
+func TestPenpotIsProbedOnlyWhereItIsConfigured(t *testing.T) {
+	for token, want := range map[string]bool{"": false, " ": false, "a-token": true} {
+		t.Setenv(rpc.TokenEnv, token)
+		got := slices.ContainsFunc(DefaultProbeSpecs(), func(s ProbeSpec) bool { return s.Tool == "penpot_files" })
+		if got != want {
+			t.Errorf("token %q: penpot_files probed = %v, want %v", token, got, want)
 		}
 	}
 }

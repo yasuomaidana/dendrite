@@ -11,10 +11,12 @@ import (
 	"strings"
 	"time"
 
+	"Dendrite/pkg/personalcontext/canvas"
 	"Dendrite/pkg/planesvc"
 	"Dendrite/pkg/projectid"
 	"Dendrite/pkg/tracker"
 	"Dendrite/pkg/tracker/plane"
+	"Dendrite/pkg/ui/penpot/design"
 )
 
 // LiveClaimTTL is how long another session's claim on a ticket is respected without being renewed.
@@ -56,6 +58,8 @@ type Lifecycle struct {
 	Store *Store
 	Plans PlanStore
 	Now   func() time.Time
+	// Design gives the Penpot design linked to a ticket, nil when none is; a nil Design means no designs.
+	Design func(ctx context.Context, ticket string) *design.Context
 	// Dir is the working copy of the session: claims are kept per branch of Dir.
 	Dir string
 	// Branch and Head describe Dir (seams for tests; the defaults ask git).
@@ -69,7 +73,7 @@ func NewLifecycle(board Board, dir string) *Lifecycle {
 	home, _ := projectid.HomeDir()
 	return &Lifecycle{
 		Board: board, Store: NewStore(), Plans: PlanStore{Dir: filepath.Join(home, "engram", "plans")},
-		Now: time.Now, Dir: dir,
+		Now: time.Now, Dir: dir, Design: canvas.TicketDesign,
 		Branch: func(d string) string { b, _ := gitOut(d, "symbolic-ref", "--short", "HEAD"); return b },
 		Head:   func(d string) string { h, _ := gitOut(d, "rev-parse", "--short", "HEAD"); return h },
 	}
@@ -274,12 +278,47 @@ func (l *Lifecycle) Comment(ctx context.Context, ticket, kind, body string) erro
 
 // post writes one marker comment. The sidecar wraps the text in a paragraph and does not escape it.
 func (l *Lifecycle) post(ctx context.Context, ticket, kind, body string, c Claim) error {
-	text := "[dendrite:" + kind + "] " + strings.ReplaceAll(html.EscapeString(strings.TrimSpace(body)), "\n", "<br>") +
-		"<br><sub>" + html.EscapeString(l.footer(c)) + "</sub>"
-	if err := l.Board.Svc.Comment(ctx, l.Board.Client, ticket, text); err != nil {
+	if err := l.Board.Svc.Comment(ctx, l.Board.Client, ticket, l.commentHTML(kind, body, c)); err != nil {
 		return fmt.Errorf("comment on %s: %w", ticket, err)
 	}
 	return nil
+}
+
+var keptMarker = regexp.MustCompile(`^\s*(?:<[^>]*>\s*)*\[dendrite:([a-z]+) ([0-9a-f]+)\]`)
+
+// KeptComment finds the comment of a kind that KeepComment keeps on a ticket, and its mark; both are empty when there
+// is none.
+func (l *Lifecycle) KeptComment(ctx context.Context, ticket, kind string) (id, mark string, err error) {
+	comments, err := l.Board.Svc.Comments(ctx, l.Board.Client, ticket)
+	if err != nil {
+		return "", "", fmt.Errorf("read the comments of %s: %w", ticket, err)
+	}
+	for _, c := range comments {
+		// Only tags may come before the marker: a comment that quotes one is somebody else's.
+		if m := keptMarker.FindStringSubmatch(c.CommentHTML); m != nil && m[1] == kind {
+			id, mark = c.ID, m[2]
+		}
+	}
+	return id, mark, nil
+}
+
+// KeepComment replaces the comment id of a ticket, or adds one when id is empty. The mark says what the comment
+// holds, so a caller can tell whether it has to change.
+func (l *Lifecycle) KeepComment(ctx context.Context, ticket, id, kind, mark, body string) error {
+	claim, _ := l.Store.ClaimFor(l.Branch(l.Dir))
+	if id == "" {
+		return l.post(ctx, ticket, kind+" "+mark, body, claim)
+	}
+	if err := l.Board.Svc.UpdateComment(ctx, l.Board.Client, ticket, id, "<p>"+l.commentHTML(kind+" "+mark, body, claim)+"</p>"); err != nil {
+		return fmt.Errorf("update the %s comment of %s: %w", kind, ticket, err)
+	}
+	return nil
+}
+
+// commentHTML is a marker comment without the paragraph around it.
+func (l *Lifecycle) commentHTML(kind, body string, c Claim) string {
+	return "[dendrite:" + kind + "] " + strings.ReplaceAll(html.EscapeString(strings.TrimSpace(body)), "\n", "<br>") +
+		"<br><sub>" + html.EscapeString(l.footer(c)) + "</sub>"
 }
 
 func (l *Lifecycle) footer(c Claim) string {
