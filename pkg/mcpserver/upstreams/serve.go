@@ -13,8 +13,8 @@ import (
 	"github.com/yasuomaidana/dendrite-mcp-hub/pkg/upstream"
 )
 
-// listWait is how long after the start a list of tools waits for the upstreams. It is enough for an npx that has the
-// package, and less than the ten seconds after which some clients give up on a server, with all of its tools.
+// listWait is how long after the start a list of tools waits for the upstreams. It is enough for a bunx or npx that
+// has the package, and less than the ten seconds after which some clients give up on a server, with all of its tools.
 const listWait = 5 * time.Second
 
 // Serve serves srv and the tools of the entries that are on until the client closes in or ctx ends, and returns

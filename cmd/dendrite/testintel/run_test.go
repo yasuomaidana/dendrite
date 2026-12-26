@@ -11,6 +11,7 @@ import (
 
 	"Dendrite/cmd/dendrite/internal/cli"
 	"Dendrite/cmd/dendrite/internal/clitest"
+	"Dendrite/pkg/npmlauncher/launchertest"
 	"Dendrite/pkg/testintel/run"
 	"Dendrite/pkg/testkit"
 
@@ -21,20 +22,19 @@ var runOutput = clitest.Output(func() *cobra.Command { return NewRunCmd() })
 
 const playwrightReport = `{"stats":{"expected":2,"unexpected":0,"flaky":0,"skipped":0,"duration":2500},"suites":[]}`
 
-// tools puts npx and k6 scripts first on PATH. npx answers playwright with report and har-to-k6 with a
+// tools puts bunx, npx and k6 scripts first on PATH. The launchers answer playwright with report and har-to-k6 with a
 // script; k6 exports summary and exits with code.
 func tools(t *testing.T, report, summary, code string) {
 	t.Helper()
-	bin := t.TempDir()
-	testkit.WriteFile(t, filepath.Join(bin, "npx"), `#!/bin/sh
+	bin := launchertest.Install(t, `#!/bin/sh
+[ "$1" != -y ] || shift
 if [ "$1" = "playwright" ]; then cat <<'EOF'
 `+report+`
 EOF
 exit 0; fi
-echo 'export default function () {}' > "$5"
-`, 0o755)
+echo 'export default function () {}' > "$4"
+`)
 	testkit.WriteFile(t, filepath.Join(bin, "k6"), "#!/bin/sh\necho '"+summary+"' > \"$4\"\nexit "+code+"\n", 0o755)
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 // countingGateway counts every request a LiteLLM gateway would get.
@@ -121,7 +121,7 @@ func TestRunErrors(t *testing.T) {
 		{"run"}, {"run", "--e2e", "--load"}, {"run", "--load"},
 		{"run", "--load", "--from-har", "x.har", "--threshold", "nometric"},
 	})
-	t.Setenv("PATH", t.TempDir())
+	launchertest.Only(t, "")
 	for _, args := range [][]string{{"run", "--e2e", "--dir", t.TempDir()}, {"run", "--load", "--from-har", "x.har", "--dir", t.TempDir()}} {
 		if _, code := runOutput(t, args...); code == 0 {
 			t.Errorf("%v without the tools must fail", args)

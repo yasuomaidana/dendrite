@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -12,8 +13,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"Dendrite/pkg/dotenv"
 	"Dendrite/pkg/mcpserver/upstreams"
 	"Dendrite/pkg/mcpserver/upstreams/upstreamtest"
+	"Dendrite/pkg/npmlauncher"
 	"Dendrite/pkg/testkit"
 	"Dendrite/pkg/ui/penpot/penpottest"
 	"Dendrite/pkg/ui/penpot/rpc"
@@ -116,6 +119,34 @@ func startWithPlaywright(t *testing.T) (host, upstreamtest.Server) {
 	got, _ := h.call(t, "playwright_browser_navigate", map[string]any{"url": "http://localhost"})
 	testkit.Contains(t, got, "opened with")
 	return h, npx
+}
+
+// An MCP client starts dendrite in a directory of its own, so the setting has to come from the user's file.
+func TestMCP_TheLauncherIsChosenInTheUsersEnvFile(t *testing.T) {
+	for _, tc := range []struct{ name, setting, status, answer string }{
+		{"npx", "npx", `"playwright": "ok: 1 tools"`, "opened with npx -y @playwright/mcp@"},
+		{"bun", "bun", `"playwright": "ok: 1 tools"`, "opened with bunx @playwright/mcp@"},
+		{"unknown", "yarn", `\"yarn\" is unknown: set it to \"bun\" or \"npx\"`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := upstreamtest.Install(t)
+			home := t.TempDir()
+			testkit.WriteFile(t, filepath.Join(home, dotenv.FileName), npmlauncher.Env+"="+tc.setting+"\n", 0o600)
+			t.Setenv("DENDRITE_HOME", home)
+			t.Setenv(dotenv.EnvDisable, "")
+			t.Chdir(t.TempDir())
+			h := startSelf(t, "--upstream", "playwright")
+			testkit.Equal(t, "penpot_files is listed", slices.Contains(h.tools(t), "penpot_files"), true)
+			status, _ := h.call(t, upstreams.StatusTool, nil)
+			testkit.Contains(t, status, tc.status)
+			if tc.answer != "" {
+				got, _ := h.call(t, "playwright_browser_navigate", nil)
+				testkit.Contains(t, got, tc.answer)
+			}
+			testkit.Check(t, h.Close())
+			testkit.Equal(t, "a server was started", server.Started(), tc.answer != "")
+		})
+	}
 }
 
 // Many clients give up on a server that does not list its tools within ten seconds or so. The limit here is higher,

@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"Dendrite/pkg/npmlauncher"
 )
 
 // HARToK6 is the pinned converter (Apache-2.0, maintained; DEN-952 research brief).
@@ -29,8 +31,8 @@ type LoadOptions struct {
 	// VUs and Duration shape the run (1 VU for 10s when zero).
 	VUs      int
 	Duration string
-	// NPX and K6 are the binaries ("npx" and "k6" from PATH when empty).
-	NPX, K6 string
+	// K6 is the k6 to run ("k6" from PATH when empty).
+	K6 string
 }
 
 // LoadResult is what one k6 run reports.
@@ -42,15 +44,15 @@ type LoadResult struct {
 	OK bool `json:"ok"`
 }
 
-// RunLoad converts the HAR with har-to-k6, wraps the script with the thresholds and runs k6. A failed
+// RunLoad converts the HAR with har-to-k6, which the user's launcher starts (npmlauncher), wraps the script with the thresholds and runs k6. A failed
 // threshold is a result; an error means a tool did not run.
 func RunLoad(ctx context.Context, opts LoadOptions) (LoadResult, error) {
 	if err := os.MkdirAll(opts.Dir, 0o755); err != nil {
 		return LoadResult{}, err
 	}
 	script := filepath.Join(opts.Dir, "script.js")
-	if out, err := exec.CommandContext(ctx, orDefault(opts.NPX, "npx"), "-y", HARToK6, opts.HAR, "-o", script).CombinedOutput(); err != nil {
-		return LoadResult{}, fmt.Errorf("har-to-k6: %v: %s", err, tail(string(out)))
+	if err := convert(ctx, opts.HAR, script); err != nil {
+		return LoadResult{}, fmt.Errorf("har-to-k6: %w", err)
 	}
 	wrapper := filepath.Join(opts.Dir, "load.js")
 	if err := os.WriteFile(wrapper, []byte(wrap(opts)), 0o644); err != nil {
@@ -74,6 +76,18 @@ func RunLoad(ctx context.Context, opts LoadOptions) (LoadResult, error) {
 		r.OK = r.OK && ok
 	}
 	return r, nil
+}
+
+// convert writes the k6 script of a HAR.
+func convert(ctx context.Context, har, script string) error {
+	cmd, err := npmlauncher.Command(ctx, HARToK6, har, "-o", script)
+	if err != nil {
+		return err
+	}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("%w: %s", err, tail(string(out)))
+	}
+	return nil
 }
 
 // wrap is the script k6 runs: the converted default function with the run's options and thresholds.
