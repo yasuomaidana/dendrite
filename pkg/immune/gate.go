@@ -23,9 +23,20 @@ const DecisionAllowed = "allowed"
 // ErrNotCleared means a skill's current content has no scan in the ledger that lets it through.
 var ErrNotCleared = errors.New("skill not cleared by the immune gate")
 
-// Cleared reports whether the entry lets its content through: approved, or held with a recorded decision.
+// Cleared reports whether the entry by itself lets its content through: approved, or held with a
+// person's recorded decision. DecisionShipped alone does not: the gate asks the list again (clears).
 func (e Entry) Cleared() bool {
 	return e.Verdict == Approve || (e.Verdict == Hold && e.Decision == DecisionAllowed)
+}
+
+// clears reports whether the entry lets the skill in dir through. An approval by Dendrite's list
+// counts only while the compiled list still accepts what was scanned.
+func (e Entry) clears(dir string) bool {
+	if e.Decision != DecisionShipped {
+		return e.Cleared()
+	}
+	_, listed := shippedApproval(dir, e, e.Accepted)
+	return listed
 }
 
 // RepoTop is the nearest directory at or above path that holds a .git entry; "" when there is none.
@@ -105,7 +116,7 @@ func (g Gate) Check(skill string) error {
 		return notCleared(skill, fmt.Sprintf("it was scanned with SkillSpector %s, not the pinned %s", Version(e.ScannerVersion), g.Pin), "dendrite immune update && "+scan)
 	case e.Verdict == Quarantine:
 		return notCleared(skill, fmt.Sprintf("it is quarantined (score %d)", e.Score), "remove what the scan reports, then "+scan)
-	case !e.Cleared():
+	case !e.clears(skill):
 		return notCleared(skill, fmt.Sprintf("it is held (score %d) until a person decides", e.Score), "dendrite immune allow "+skill+` --reason "<why it is safe>"`)
 	}
 	return nil
@@ -189,6 +200,7 @@ func Allow(skill, reason string, now time.Time) (e Entry, added bool, err error)
 		return e, false, nil
 	}
 	e.Decision, e.Reason, e.Time = DecisionAllowed, strings.TrimSpace(reason), now.UTC().Truncate(time.Second)
+	e.Accepted = nil // those belong to the list's approval, which this decision replaces
 	added, err = ledger.Record(e)
 	return e, added, err
 }

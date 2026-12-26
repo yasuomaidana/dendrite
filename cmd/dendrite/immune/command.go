@@ -96,7 +96,9 @@ func newImmuneScanCmd() *cobra.Command {
 			"When the directives pin a scanner version (immune.scanner_version), a scanner of another version is refused:\n" +
 			"run `dendrite immune update`. Every result is appended to the scan ledger of the repository that holds the\n" +
 			"skill (.dendrite/immune/scans.jsonl); the pre-edit and pre-commit hooks read it to decide whether a skill under\n" +
-			".claude/skills/ or .agents/skills/ may be changed or committed.",
+			".claude/skills/ or .agents/skills/ may be changed or committed.\n" +
+			"A held scan of a skill that Dendrite itself ships passes (exit 0) when the list compiled into Dendrite\n" +
+			"accepts its exact content and every finding; the output and the ledger then give the reason.",
 		Args: cli.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			o, err := immuneSettings(cmd, o)
@@ -137,10 +139,12 @@ func runImmuneScan(ctx context.Context, out io.Writer, path string, o immuneScan
 	} else {
 		printImmuneReport(out, r)
 	}
-	switch r.Verdict {
-	case immune.Hold:
+	switch {
+	case r.Decision == immune.DecisionShipped:
+		return nil
+	case r.Verdict == immune.Hold:
 		return &cli.VerdictError{Code: cli.ExitHold, Msg: fmt.Sprintf("held: score %d needs a recorded human decision", r.Score)}
-	case immune.Quarantine:
+	case r.Verdict == immune.Quarantine:
 		return &cli.VerdictError{Code: cli.ExitQuarantine, Msg: fmt.Sprintf("quarantined: score %d", r.Score)}
 	}
 	return nil
@@ -150,6 +154,9 @@ func printImmuneReport(out io.Writer, r immune.Report) {
 	fmt.Fprintf(out, "[+] %s: score %d (%s) -> %s   [%s]\n", r.Path, r.Score, r.Severity, r.Verdict, r.ScannerVersion)
 	for _, i := range r.Issues {
 		fmt.Fprintf(out, "    - %s %s (%s) %s:%d\n", i.ID, i.Pattern, i.Severity, i.File, i.Line)
+	}
+	if r.Decision == immune.DecisionShipped {
+		fmt.Fprintf(out, "[✓] accepted by Dendrite's list of shipped skills: %s\n", r.Reason)
 	}
 }
 

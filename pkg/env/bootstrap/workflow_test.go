@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"Dendrite/pkg/directive"
 	"Dendrite/pkg/env/bootstrap/skills"
+	"Dendrite/pkg/immune"
 	"Dendrite/pkg/testkit"
 	"context"
 	"os"
@@ -296,6 +297,21 @@ func TestPrepareWritesTheREASkillForEveryAgent(t *testing.T) {
 	}
 	if len(created) != 3*len(skillDirs) {
 		t.Errorf("created %v: want the workflow, REA and design skill in each of %v", created, skillDirs)
+	}
+}
+
+// A listed approval is for one exact text. When this fails, the text of a shipped skill changed: a
+// person reviews the new text and its scan, and adds the new entry in pkg/immune/shipped.go.
+func TestPrepareWritesTheExactTextOfEveryListedSkill(t *testing.T) {
+	root := t.TempDir()
+	_, _, err := syncWorkflowSkill(root, false)
+	testkit.Check(t, err)
+	for _, entry := range immune.ShippedSkills() {
+		for _, dir := range skillDirs {
+			got, err := immune.Digest(filepath.Join(root, filepath.FromSlash(dir), entry.Name))
+			testkit.Check(t, err)
+			testkit.Equal(t, dir+"/"+entry.Name+" needs a new approval, its digest", got, entry.Digest)
+		}
 	}
 }
 
