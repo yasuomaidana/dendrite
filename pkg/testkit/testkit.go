@@ -3,11 +3,14 @@
 package testkit
 
 import (
+	"bufio"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // T is the part of *testing.T the helpers use.
@@ -69,6 +72,26 @@ func GitInit(t T, dir, branch string) {
 	t.Helper()
 	Git(t, dir, "init", "-q")
 	Git(t, dir, "symbolic-ref", "HEAD", "refs/heads/"+branch)
+}
+
+// LockSQLite holds an exclusive lock on the sqlite database db from another process, creating the file when it is
+// missing, until release is called.
+func LockSQLite(t T, db string) (release func()) {
+	t.Helper()
+	cmd := exec.Command("sqlite3", db)
+	in, _ := cmd.StdinPipe()
+	out, _ := cmd.StdoutPipe()
+	Check(t, cmd.Start())
+	release = sync.OnceFunc(func() {
+		_ = in.Close()
+		_ = cmd.Wait()
+	})
+	_, _ = fmt.Fprintln(in, "BEGIN EXCLUSIVE; SELECT 'locked';")
+	if answer, _ := bufio.NewReader(out).ReadString('\n'); answer != "locked\n" {
+		release()
+		t.Fatalf("sqlite3 did not lock %s: %q", db, answer)
+	}
+	return release
 }
 
 // Check stops the test when err is not nil.

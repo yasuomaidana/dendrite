@@ -14,6 +14,7 @@ All notable changes to Dendrite are listed here. The format follows [Keep a Chan
 
 ### Changed
 
+- **dendrite-mcp-hub v0.3.1 (DEN-1128):** the first `playwright_*` call no longer waits a minute, and the Playwright server no longer gets dendrite's keys and access tokens: it sees only the variables listed in [`docs/guides/mcp-upstreams.md`](docs/guides/mcp-upstreams.md). `PLAYWRIGHT_MCP_*` variables are no longer passed to it.
 - **dendrite-mcp-hub v0.3.0 (DEN-1121):** `pkg/mcpserver` no longer holds copies of the tool-result, JSON-schema, tool-registration and probe helpers; it re-exports the hub's, and `ApplyProfile` uses the hub's `FilterTools`. No tool, profile or command changes.
 
 ### Fixed
