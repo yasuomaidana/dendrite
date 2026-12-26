@@ -43,7 +43,7 @@ func TestTheServerAnswersAndIsHardToStop(t *testing.T) {
 	s.CheckGone() // stdin is closed, and both still run; the check ends them
 	testkit.Equal(t, "reports", strings.Join(r.said, " "), "error error")
 	_ = cmd.Wait()
-	testkit.Contains(t, out.String(), `"id":7`, "opened with x")
+	testkit.Contains(t, out.String(), `"id":7`, "opened with npx x")
 	s.CheckGone()
 	testkit.Equal(t, "reports", strings.Join(r.said, " "), "error error")
 }

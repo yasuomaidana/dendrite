@@ -1,5 +1,5 @@
-// Package upstreamtest puts a small local MCP server in the place of npx, so tests can start the Playwright upstream
-// without Node.js, and can see whether its processes are gone afterwards.
+// Package upstreamtest puts a small local MCP server in the place of bunx and npx, so tests can start the Playwright upstream
+// without Bun and Node.js, and can see whether its processes are gone afterwards.
 package upstreamtest
 
 import (
@@ -11,10 +11,11 @@ import (
 	"syscall"
 	"time"
 
+	"Dendrite/pkg/npmlauncher/launchertest"
 	"Dendrite/pkg/testkit"
 )
 
-//go:embed npx.sh
+//go:embed launcher.sh
 var script string
 
 // Limit is how long a process may take to start or to answer.
@@ -23,19 +24,16 @@ const Limit = 20 * time.Second
 // stopLimit is more than the 2 s that a server gets to leave by itself before it is killed.
 const stopLimit = 5 * time.Second
 
-// Server is the stand-in for npx of one test.
+// Server is the stand-in for bunx and npx of one test.
 type Server struct {
 	t   testkit.EnvT
 	dir string
 }
 
-// Install puts the stand-in first on PATH.
+// Install puts the stand-in first on PATH, under both names, and chooses no launcher.
 func Install(t testkit.EnvT) Server {
 	t.Helper()
-	dir := t.TempDir()
-	testkit.WriteFile(t, filepath.Join(dir, "npx"), script, 0o755)
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	return Server{t, dir}
+	return Server{t, launchertest.Install(t, script)}
 }
 
 // Pause makes a server that starts from now on wait before it answers, until the returned function is called.

@@ -14,6 +14,8 @@ import (
 	"github.com/yasuomaidana/dendrite-mcp-hub/pkg/upstream"
 
 	"Dendrite/pkg/mcpserver/upstreams/upstreamtest"
+	"Dendrite/pkg/npmlauncher"
+	"Dendrite/pkg/npmlauncher/launchertest"
 	"Dendrite/pkg/testkit"
 )
 
@@ -36,13 +38,13 @@ func enabled(t *testing.T, names ...string) []upstream.Entry {
 }
 
 func TestEverythingIsOffUntilItIsNamed(t *testing.T) {
-	npx := upstreamtest.Install(t)
+	server := upstreamtest.Install(t)
 	srv := newServer()
 	links := Connect(context.Background(), srv, enabled(t, "", " "))
 	testkit.Contains(t, call(t, srv, StatusTool), `"official_penpot": "disabled"`, `"playwright": "disabled"`)
 	testkit.Equal(t, "tools", len(srv.ListTools()), 1)
 	testkit.Check(t, links.Close())
-	testkit.Equal(t, "npx was started", npx.Started(), false)
+	testkit.Equal(t, "a server was started", server.Started(), false)
 }
 
 func TestAnUnknownNameIsRefused(t *testing.T) {
@@ -54,26 +56,58 @@ func TestAnUnknownNameIsRefused(t *testing.T) {
 }
 
 func TestPlaywrightRunsUntilItIsClosed(t *testing.T) {
-	npx := upstreamtest.Install(t)
-	srv := newServer()
-	links := Connect(context.Background(), srv, enabled(t, "playwright"))
-	testkit.Contains(t, call(t, srv, StatusTool), `"playwright": "ok: 1 tools"`, `"official_penpot": "disabled"`)
-	testkit.Contains(t, call(t, srv, "playwright_browser_navigate"), "@playwright/mcp@", "--headless", "--output-dir")
-	testkit.Check(t, links.Close())
-	npx.CheckGone()
+	for setting, command := range map[string]string{"bun": "bunx @playwright/mcp@", "npx": "npx -y @playwright/mcp@", "": "bunx @playwright/mcp@"} {
+		t.Run("launcher "+setting, func(t *testing.T) {
+			server := upstreamtest.Install(t)
+			t.Setenv(npmlauncher.Env, setting)
+			srv := newServer()
+			links := Connect(context.Background(), srv, enabled(t, "playwright"))
+			testkit.Contains(t, call(t, srv, StatusTool), `"playwright": "ok: 1 tools"`, `"official_penpot": "disabled"`)
+			testkit.Contains(t, call(t, srv, "playwright_browser_navigate"), "opened with "+command, "--headless", "--output-dir")
+			testkit.Check(t, links.Close())
+			server.CheckGone()
+		})
+	}
+}
+
+func TestALauncherThatCannotStartIsExplained(t *testing.T) {
+	for setting, want := range map[string][]string{
+		"bun":  {npmlauncher.Env, "install Bun", `set the launcher to \"npx\"`},
+		"yarn": {npmlauncher.Env, `\"yarn\" is unknown`, `\"bun\" or \"npx\"`},
+	} {
+		t.Run(setting, func(t *testing.T) {
+			launchertest.Only(t, "npx") // it is not used instead
+			t.Setenv(npmlauncher.Env, setting)
+			srv := newServer()
+			links := Connect(context.Background(), srv, enabled(t, "playwright"))
+			testkit.Contains(t, call(t, srv, StatusTool), append(want, `"playwright": "unavailable: `)...)
+			testkit.Check(t, links.Close())
+
+			off := newServer()
+			links = Connect(context.Background(), off, enabled(t))
+			testkit.Contains(t, call(t, off, StatusTool), `"playwright": "disabled"`)
+			testkit.Check(t, links.Close())
+		})
+	}
 }
 
 func TestThePlaywrightServerDoesNotGetDendritesSecrets(t *testing.T) {
-	npx := upstreamtest.Install(t)
-	t.Setenv("PENPOT_ACCESS_TOKEN", "dummy-secret")
-	t.Setenv("DENDRITE_ANY_NEW_KEY", "dummy-secret")
-	t.Setenv("PLAYWRIGHT_BROWSERS_PATH", "/browsers")
-	links := Connect(context.Background(), newServer(), enabled(t, "playwright"))
-	testkit.Check(t, links.Close())
-	got := npx.Environment()
-	testkit.Contains(t, got, "\nPATH\n", "\nPLAYWRIGHT_BROWSERS_PATH\n")
-	testkit.NotContains(t, got, "PENPOT_ACCESS_TOKEN", "DENDRITE_ANY_NEW_KEY")
-	npx.CheckGone()
+	for launcher := range launchertest.Programs {
+		t.Run(launcher, func(t *testing.T) {
+			server := upstreamtest.Install(t)
+			t.Setenv(npmlauncher.Env, launcher)
+			t.Setenv("PENPOT_ACCESS_TOKEN", "dummy-secret")
+			t.Setenv("DENDRITE_ANY_NEW_KEY", "dummy-secret")
+			t.Setenv("BUN_CONFIG_TOKEN", "dummy-secret")
+			t.Setenv("PLAYWRIGHT_BROWSERS_PATH", "/browsers")
+			links := Connect(context.Background(), newServer(), enabled(t, "playwright"))
+			testkit.Check(t, links.Close())
+			got := server.Environment()
+			testkit.Contains(t, got, "\nPATH\n", "\nPLAYWRIGHT_BROWSERS_PATH\n")
+			testkit.NotContains(t, got, "PENPOT_ACCESS_TOKEN", "DENDRITE_", "BUN_CONFIG_TOKEN")
+			server.CheckGone()
+		})
+	}
 }
 
 func TestTheInteractivePenpotIsReachedByItsAddress(t *testing.T) {
@@ -98,13 +132,13 @@ func TestTheInteractivePenpotIsReachedByItsAddress(t *testing.T) {
 func TestAnUpstreamThatIsDownHasAReason(t *testing.T) {
 	web := httptest.NewServer(http.NotFoundHandler())
 	web.Close()
-	t.Setenv("PATH", t.TempDir()) // no npx
+	launchertest.Only(t, "")
 	entries := enabled(t, "playwright", "official_penpot")
 	entries[1].URL = web.URL
 	srv := newServer()
 	links := Connect(context.Background(), srv, entries)
 	defer links.Close()
-	testkit.Contains(t, call(t, srv, StatusTool), `"playwright": "unavailable: `, "npx", `"official_penpot": "unavailable: `)
+	testkit.Contains(t, call(t, srv, StatusTool), `"playwright": "unavailable: `, "install Bun", "or Node.js", `"official_penpot": "unavailable: `)
 }
 
 const (
@@ -147,14 +181,14 @@ func receive[T any](t *testing.T, what string, from <-chan T) T {
 }
 
 func TestServeAnswersInitializeBeforeTheUpstreamsAndListsThemAfterwards(t *testing.T) {
-	npx := upstreamtest.Install(t)
-	resume := npx.Pause()
+	server := upstreamtest.Install(t)
+	resume := server.Pause()
 	s := start(t, context.Background(), 2*upstreamtest.Limit, "playwright")
 	_, _ = io.WriteString(s.in, discover)
 	testkit.Contains(t, receive(t, "answer to server/discover", s.out), `"id":0`)
 	_, _ = io.WriteString(s.in, initialize)
 	testkit.Contains(t, receive(t, "answer to initialize", s.out), `"id":1`)
-	npx.WaitStarted()
+	server.WaitStarted()
 	_, _ = io.WriteString(s.in, listTools)
 	select {
 	case early := <-s.out:
@@ -165,19 +199,19 @@ func TestServeAnswersInitializeBeforeTheUpstreamsAndListsThemAfterwards(t *testi
 	testkit.Contains(t, receive(t, "list of tools", s.out), `"playwright_browser_navigate"`, StatusTool)
 	_ = s.in.Close()
 	testkit.Equal(t, "error", receive(t, "end after the client left", s.done), nil)
-	npx.CheckGone()
+	server.CheckGone()
 }
 
 func TestServeListsItsOwnToolsWhenAnUpstreamHangs(t *testing.T) {
-	npx := upstreamtest.Install(t)
-	resume := npx.Pause()
+	server := upstreamtest.Install(t)
+	resume := server.Pause()
 	s := start(t, context.Background(), 50*time.Millisecond, "playwright")
 	ask := func(line string) string {
 		_, _ = io.WriteString(s.in, line)
 		return receive(t, "answer to "+line, s.out)
 	}
 	ask(initialize)
-	npx.WaitStarted()
+	server.WaitStarted()
 	early := ask(listTools)
 	testkit.Contains(t, early, StatusTool)
 	testkit.NotContains(t, early, "playwright_browser_navigate")
@@ -188,18 +222,18 @@ func TestServeListsItsOwnToolsWhenAnUpstreamHangs(t *testing.T) {
 	testkit.Contains(t, ask(callStatus), `\"playwright\": \"ok: 1 tools\"`)
 	_ = s.in.Close()
 	testkit.Equal(t, "error", receive(t, "end after the client left", s.done), nil)
-	npx.CheckGone()
+	server.CheckGone()
 }
 
 func TestServeEndsWithItsContext(t *testing.T) {
-	npx := upstreamtest.Install(t)
-	npx.Pause() // also while it still connects
+	server := upstreamtest.Install(t)
+	server.Pause() // also while it still connects
 	ctx, cancel := context.WithCancel(context.Background())
 	s := start(t, ctx, listWait, "playwright")
-	npx.WaitStarted()
+	server.WaitStarted()
 	cancel()
 	testkit.Equal(t, "error", receive(t, "end after the cancellation", s.done), nil)
-	npx.CheckGone()
+	server.CheckGone()
 }
 
 func TestServeAnswersRequestsThatArriveAtOnce(t *testing.T) {

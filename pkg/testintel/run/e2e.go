@@ -9,8 +9,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os/exec"
 	"strings"
+
+	"Dendrite/pkg/npmlauncher"
 )
 
 // E2EOptions configure a Playwright run.
@@ -21,8 +22,6 @@ type E2EOptions struct {
 	Specs []string
 	// Trace records a trace for every test (--trace on).
 	Trace bool
-	// NPX is the npx to run ("npx" from PATH when empty).
-	NPX string
 }
 
 // E2EResult is what one Playwright run reports.
@@ -64,7 +63,7 @@ type spec struct {
 	OK    bool   `json:"ok"`
 }
 
-// RunE2E runs `npx playwright test --reporter=json` in opts.Dir. Failing tests are a result, not an error; an
+// RunE2E runs `playwright test --reporter=json` in opts.Dir with the user's launcher (npmlauncher). Failing tests are a result, not an error; an
 // error means Playwright did not run, wrote no report, or failed without a failed test (a spec that does not
 // load, no test found): that run proves nothing, so it is never reported as passed.
 func RunE2E(ctx context.Context, opts E2EOptions) (E2EResult, error) {
@@ -72,7 +71,10 @@ func RunE2E(ctx context.Context, opts E2EOptions) (E2EResult, error) {
 	if opts.Trace {
 		args = append(args, "--trace", "on")
 	}
-	cmd := exec.CommandContext(ctx, orDefault(opts.NPX, "npx"), args...)
+	cmd, err := npmlauncher.Command(ctx, args...)
+	if err != nil {
+		return E2EResult{}, fmt.Errorf("playwright: %w", err)
+	}
 	cmd.Dir = opts.Dir
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
