@@ -53,6 +53,14 @@ type params struct {
 		ID   string `json:"id"`
 		Text string `json:"text"`
 	} `json:"documents"`
+	Steps []struct {
+		ID   string `json:"id"`
+		Text string `json:"text"`
+	} `json:"steps"`
+	Thresholds struct {
+		Reuse float64 `json:"reuse"`
+	} `json:"thresholds"`
+	Chunks []json.RawMessage `json:"chunks"`
 }
 
 type hit struct {

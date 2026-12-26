@@ -39,13 +39,15 @@ var computed = map[string]func(p params) any{
 	"settings": func(params) any {
 		return object{"settings": object{"ask": map[string]string{"local_model": os.Getenv("STANDIN_ASK_LOCAL_MODEL")}}}
 	},
-	"status":        func(params) any { return status() },
-	"rank":          func(p params) any { return object{"ranked": rank(p)} },
-	"chunks.get":    func(p params) any { return object{"hits": chunks(p)} },
-	"search":        func(p params) any { return object{"hits": matches(p)} },
-	"context":       func(p params) any { return contextPack(p) },
-	"graph.path":    func(p params) any { return graphPath(cmp.Or(p.From, "Run"), cmp.Or(p.To, "LocateBinary")) },
-	"graph.explain": func(p params) any { return graphExplain(cmp.Or(p.Target, "LocateBinary")) },
+	"status":         func(params) any { return status() },
+	"rank":           func(p params) any { return object{"ranked": rank(p)} },
+	"chunks.get":     func(p params) any { return object{"hits": chunks(p)} },
+	"search":         func(p params) any { return object{"hits": matches(p)} },
+	"context":        func(p params) any { return contextPack(p) },
+	"graph.path":     func(p params) any { return graphPath(cmp.Or(p.From, "Run"), cmp.Or(p.To, "LocateBinary")) },
+	"graph.explain":  func(p params) any { return graphExplain(cmp.Or(p.Target, "LocateBinary")) },
+	"test_rag.index": func(p params) any { return testIndex(p) },
+	"test_rag.bind":  func(p params) any { return testBind(p) },
 }
 
 func status() object {

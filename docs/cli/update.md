@@ -29,6 +29,7 @@ None
 | `--dev` | Build from local sources instead of downloading a release |
 | `--no-members` | Do not build sibling member binaries |
 | `--no-sync` | Do not fetch or fast-forward synapse members |
+| `--no-test-index` | Do not refresh the test namespaces ('dendrite test index') |
 | `--source-dir` | Dendrite checkout to build (default: $DENDRITE_SRC or the enclosing git repo) |
 | `--synapse` | Sync and build only this synapse's members (repeatable) |
 | `--target` | Binary to replace (default: the running dendrite, or $GOBIN/dendrite under go run) |
