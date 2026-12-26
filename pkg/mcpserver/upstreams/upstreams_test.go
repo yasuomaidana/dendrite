@@ -63,6 +63,19 @@ func TestPlaywrightRunsUntilItIsClosed(t *testing.T) {
 	npx.CheckGone()
 }
 
+func TestThePlaywrightServerDoesNotGetDendritesSecrets(t *testing.T) {
+	npx := upstreamtest.Install(t)
+	t.Setenv("PENPOT_ACCESS_TOKEN", "dummy-secret")
+	t.Setenv("DENDRITE_ANY_NEW_KEY", "dummy-secret")
+	t.Setenv("PLAYWRIGHT_BROWSERS_PATH", "/browsers")
+	links := Connect(context.Background(), newServer(), enabled(t, "playwright"))
+	testkit.Check(t, links.Close())
+	got := npx.Environment()
+	testkit.Contains(t, got, "\nPATH\n", "\nPLAYWRIGHT_BROWSERS_PATH\n")
+	testkit.NotContains(t, got, "PENPOT_ACCESS_TOKEN", "DENDRITE_ANY_NEW_KEY")
+	npx.CheckGone()
+}
+
 func TestTheInteractivePenpotIsReachedByItsAddress(t *testing.T) {
 	canvas := newServer()
 	mcpserver.AddTool(canvas, "execute_code", "Run code", mcpserver.PropsSchema(map[string]any{}),

@@ -1,6 +1,7 @@
 package upstreamtest
 
 import (
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -54,6 +55,10 @@ func TestWaitStartedGivesUp(t *testing.T) {
 func TestAPoliteServerLeavesWithItsStdin(t *testing.T) {
 	s := Install(t)
 	s.Polite()
-	testkit.Check(t, exec.Command("npx").Run()) // it has no stdin
+	cmd := exec.Command("npx") // it has no stdin
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "ONLY=the value is not kept"}
+	testkit.Check(t, cmd.Run())
+	testkit.Contains(t, s.Environment(), "\nPATH\n", "\nONLY\n")
+	testkit.NotContains(t, s.Environment(), "the value", "HOME")
 	s.CheckGone()
 }

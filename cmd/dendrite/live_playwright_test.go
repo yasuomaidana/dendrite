@@ -10,13 +10,18 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
+	"Dendrite/pkg/mcpserver/upstreams"
 	"Dendrite/pkg/mcpserver/upstreams/upstreamtest"
 	"Dendrite/pkg/testkit"
 )
 
-// TestLivePlaywright opens a local page in the browser of the pinned @playwright/mcp, through the built binary, and
-// checks that the server and its browser are gone after dendrite is terminated. It needs npx and Chrome, and the
+// firstCallLimit is far below the minute that Playwright waits for an answer to its own question (roots/list).
+const firstCallLimit = 15 * time.Second
+
+// TestLivePlaywright opens a local page in the browser of the pinned @playwright/mcp, through the built binary,
+// within firstCallLimit, and checks that the server and its browser are gone after dendrite is terminated. It needs npx and Chrome, and the
 // network when npx has not downloaded the package yet:
 //
 //	go test -count=1 -tags playwrightlive -run TestLivePlaywright ./cmd/dendrite
@@ -27,7 +32,16 @@ func TestLivePlaywright(t *testing.T) {
 	defer page.Close()
 	t.Setenv("DENDRITE_STATE_DIR", t.TempDir())
 	h := startHost(t, buildDendrite(t), "--upstream", "playwright")
+	connected := func() bool {
+		status, _ := h.call(t, upstreams.StatusTool, nil)
+		return strings.Contains(status, `"playwright": "ok: `)
+	}
+	testkit.Equal(t, "playwright is connected", upstreamtest.Eventually(time.Minute, connected), true)
+	begin := time.Now()
 	got, failed := h.call(t, "playwright_browser_navigate", map[string]any{"url": page.URL})
+	took := time.Since(begin)
+	t.Logf("the first playwright_* call took %s", took)
+	testkit.Equal(t, "the first call is fast enough", took < firstCallLimit, true)
 	testkit.Equal(t, "browser_navigate is an error", failed, false)
 	testkit.Contains(t, got, "dendrite live page")
 

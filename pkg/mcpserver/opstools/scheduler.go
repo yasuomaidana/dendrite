@@ -6,13 +6,20 @@ import (
 	"Dendrite/pkg/tokens"
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	. "Dendrite/pkg/mcpserver"
 )
 
-var defaultMCPScheduler = token.NewTokenScheduler(nil, nil, "")
-var defaultMCPGovernor = governor.NewQuotaGovernor(governor.DefaultConfig(), DefaultMCPStore, defaultMCPScheduler)
+// defaultMCPScheduler and defaultMCPGovernor are built by the first tool that needs them, because both read their
+// configuration file.
+var (
+	defaultMCPScheduler = sync.OnceValue(func() *token.TokenScheduler { return token.NewTokenScheduler(nil, nil, "") })
+	defaultMCPGovernor  = sync.OnceValue(func() *governor.QuotaGovernor {
+		return governor.NewQuotaGovernor(governor.DefaultConfig(), DefaultMCPStore, defaultMCPScheduler())
+	})
+)
 
 func registerSchedulerTools(s *Server, deps Dependencies) {
 	// 41. dendrite_analyze_policy
@@ -66,13 +73,13 @@ func registerSchedulerTools(s *Server, deps Dependencies) {
 func analyzeStatusHandler() ToolHandler {
 	return func(ctx context.Context, args map[string]interface{}) (*CallToolResult, error) {
 		if rq, ok := args["remaining_quota"].(float64); ok {
-			defaultMCPScheduler.SetRemainingQuota(rq)
-			defaultMCPGovernor.SetRemainingQuota(rq)
+			defaultMCPScheduler().SetRemainingQuota(rq)
+			defaultMCPGovernor().SetRemainingQuota(rq)
 		}
 
-		st, _ := defaultMCPScheduler.Status() // the policy was validated when it was set, so it always evaluates
+		st, _ := defaultMCPScheduler().Status() // the policy was validated when it was set, so it always evaluates
 
-		govState := defaultMCPGovernor.GetState()
+		govState := defaultMCPGovernor().GetState()
 
 		return ResultOrError(map[string]interface{}{
 			"scheduler": st,
@@ -85,9 +92,9 @@ func analyzeStatusHandler() ToolHandler {
 // with its mode forced to night or sprint when the call simulates them (night wins).
 func schedulerFor(simNight, simSprint bool) *token.TokenScheduler {
 	if !simNight && !simSprint {
-		return defaultMCPScheduler
+		return defaultMCPScheduler()
 	}
-	pol := defaultMCPScheduler.GetPolicy()
+	pol := defaultMCPScheduler().GetPolicy()
 	pol.Mode = "sprint"
 	if simNight {
 		pol.Mode = "night"
@@ -102,7 +109,7 @@ func analyzeChunk(chunkID string) func(ctx context.Context, model string) (strin
 	return func(ctx context.Context, model string) (string, int, float64, error) {
 		cost := 0.0
 		if model == "gemini-2.5-pro" {
-			if allowed, gErr := defaultMCPGovernor.CheckCloudExecution(ctx, "mcp-project", chunkID); !allowed {
+			if allowed, gErr := defaultMCPGovernor().CheckCloudExecution(ctx, "mcp-project", chunkID); !allowed {
 				return "", 0, 0, gErr
 			}
 			cost = 0.02
@@ -171,7 +178,7 @@ func applyPolicyArgs(policy *token.Policy, args map[string]interface{}) (bool, e
 	}
 	if az, ok := args["allow_zero"].(bool); ok {
 		policy.AllowZero, updated = az, true
-		_ = defaultMCPGovernor.SetAllowZero(az)
+		_ = defaultMCPGovernor().SetAllowZero(az)
 	}
 	return updated, nil
 }
@@ -179,20 +186,20 @@ func applyPolicyArgs(policy *token.Policy, args map[string]interface{}) (bool, e
 // analyzePolicyHandler handles the dendrite_analyze_policy tool.
 func analyzePolicyHandler() ToolHandler {
 	return func(ctx context.Context, args map[string]interface{}) (*CallToolResult, error) {
-		policy := defaultMCPScheduler.GetPolicy()
+		policy := defaultMCPScheduler().GetPolicy()
 		updated, err := applyPolicyArgs(&policy, args)
 		if err != nil {
 			return nil, err
 		}
 		if updated {
-			if err := defaultMCPScheduler.SetPolicy(policy); err != nil {
+			if err := defaultMCPScheduler().SetPolicy(policy); err != nil {
 				return nil, fmt.Errorf("updating scheduler policy: %w", err)
 			}
 		}
 		return ResultOrError(map[string]interface{}{
 			"updated":  updated,
-			"policy":   defaultMCPScheduler.GetPolicy(),
-			"governor": defaultMCPGovernor.GetState(),
+			"policy":   defaultMCPScheduler().GetPolicy(),
+			"governor": defaultMCPGovernor().GetState(),
 		}, nil, ""), nil
 	}
 }
@@ -201,13 +208,13 @@ func analyzePolicyHandler() ToolHandler {
 func analyzeSwitchHandler() ToolHandler {
 	return func(ctx context.Context, args map[string]interface{}) (*CallToolResult, error) {
 		if az, ok := args["allow_zero"].(bool); ok {
-			_ = defaultMCPGovernor.SetAllowZero(az)
+			_ = defaultMCPGovernor().SetAllowZero(az)
 		}
 		if mStr, ok := args["mode"].(string); ok && mStr != "" {
-			_ = defaultMCPGovernor.SetMode(governor.AnalysisMode(mStr))
+			_ = defaultMCPGovernor().SetMode(governor.AnalysisMode(mStr))
 		}
 
-		state := defaultMCPGovernor.GetState()
+		state := defaultMCPGovernor().GetState()
 		return ResultOrError(state, nil, ""), nil
 	}
 }
