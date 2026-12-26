@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -57,6 +59,9 @@ type Dispatcher struct {
 	// SharedDir holds state shared by every repository's ledger on this machine: provider cooldowns
 	// and the registry of ledgers used to count model load. Empty means the ledger root.
 	SharedDir string
+	// OutputDrain is how long children of an agent that has ended may keep its output open
+	// (default DefaultOutputDrain).
+	OutputDrain time.Duration
 }
 
 // DefaultDispatcher is the shared default dispatcher.
@@ -98,6 +103,85 @@ func sysProcAttrSetsid() *syscall.SysProcAttr {
 	return &syscall.SysProcAttr{
 		Setsid: true,
 	}
+}
+
+// DefaultOutputDrain is how long children of an agent that has ended may keep its output open.
+const DefaultOutputDrain = 2 * time.Second
+
+// outputIncomplete marks, in the agent's output, a run whose output was cut.
+const outputIncomplete = "output_incomplete"
+
+func (d *Dispatcher) outputDrain() time.Duration {
+	if d.OutputDrain > 0 {
+		return d.OutputDrain
+	}
+	return DefaultOutputDrain
+}
+
+// runGroup runs cmd as the leader of its own process group and copies its output until the output
+// ends, so an answer is complete however late the copy is. Cancelling the context kills the group.
+// When a child still holds the output OutputDrain after the process ended, what was written is
+// kept and marked, the group is killed, and a run that ended with status 0 is exec.ErrWaitDelay.
+func (d *Dispatcher) runGroup(cmd *exec.Cmd, stdout, stderr io.Writer) error {
+	cmd.SysProcAttr = sysProcAttrSetsid()
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	sinks := []io.Writer{stdout}
+	if stderr != stdout {
+		sinks = append(sinks, stderr)
+	}
+	var ends []*os.File // a read end and a write end for each sink
+	defer func() {
+		for _, f := range ends {
+			_ = f.Close()
+		}
+	}()
+	for range sinks {
+		r, w, err := os.Pipe()
+		if err != nil {
+			return err
+		}
+		ends = append(ends, r, w)
+	}
+	cmd.Stdout, cmd.Stderr = ends[1], ends[len(ends)-1]
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	cut := make(chan bool, len(sinks))
+	for i, sink := range sinks {
+		go func() {
+			_, err := io.Copy(sink, ends[2*i])
+			cut <- err != nil
+		}()
+	}
+	err := cmd.Wait()
+	_, _ = ends[1].Close(), ends[len(ends)-1].Close()
+	if !d.outputEnded(ends, cut, len(sinks)) {
+		_ = cmd.Cancel()
+		_, _ = fmt.Fprintf(stderr, "\n%s: the output was still open %s after the agent ended; what follows is lost\n", outputIncomplete, d.outputDrain())
+		if err == nil {
+			err = exec.ErrWaitDelay
+		}
+	}
+	return err
+}
+
+// outputEnded waits for every copy and reports whether each one reached the end of its output.
+// After OutputDrain the copies stop waiting for more: they still take what was already written,
+// so a late copy loses nothing, and only output that a process still holds open counts as cut.
+func (d *Dispatcher) outputEnded(ends []*os.File, cut <-chan bool, copies int) bool {
+	timer := time.AfterFunc(d.outputDrain(), func() {
+		for i := 0; i < len(ends); i += 2 {
+			_ = ends[i].SetReadDeadline(time.Now())
+		}
+	})
+	defer timer.Stop()
+	ended := true
+	for range copies {
+		if <-cut {
+			ended = false
+		}
+	}
+	return ended
 }
 
 // Submit creates a new ledger job and starts it detached by re-executing the current binary.

@@ -1,6 +1,7 @@
 package agentjobs
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,7 +12,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -291,10 +291,9 @@ func (d *Dispatcher) runAider(ctx context.Context, job *Job, prompt string) (int
 	}
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = job.Worktree
-	cmd.SysProcAttr = sysProcAttrSetsid()
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = 100 * time.Millisecond
-	out, err := cmd.CombinedOutput()
+	var combined bytes.Buffer
+	err := d.runGroup(cmd, &combined, &combined)
+	out := combined.Bytes()
 	code := 0
 	if err != nil {
 		code = 1

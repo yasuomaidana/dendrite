@@ -11,8 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
-	"time"
 )
 
 // RunJob executes the job, inspects outcome signatures, enforces scope boundaries, and handles retries.
@@ -290,24 +288,16 @@ func (d *Dispatcher) runAgy(ctx context.Context, job *Job, promptText string, la
 
 	cmd := exec.CommandContext(ctx, d.AgyPath, args...)
 	cmd.Dir = job.Worktree
-	cmd.SysProcAttr = sysProcAttrSetsid()
-	cmd.Cancel = func() error {
-		if cmd.Process != nil && cmd.Process.Pid > 0 {
-			return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		}
-		return nil
-	}
-	cmd.WaitDelay = 100 * time.Millisecond
 
 	// Output goes to agent.log as it arrives, so `jobs tail` and `jobs watch` see it during the run.
 	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	var outSink, errSink io.Writer = &stdout, &stderr
 	if f, oErr := os.OpenFile(d.Ledger.AgentLogPath(job.ID), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644); oErr == nil {
 		defer f.Close()
-		cmd.Stdout, cmd.Stderr = io.MultiWriter(&stdout, f), io.MultiWriter(&stderr, f)
+		outSink, errSink = io.MultiWriter(&stdout, f), io.MultiWriter(&stderr, f)
 	}
 
-	err := cmd.Run()
+	err := d.runGroup(cmd, outSink, errSink)
 
 	exitCode := 0
 	if err != nil {
