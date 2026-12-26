@@ -11,8 +11,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
-	"time"
+
+	"Dendrite/pkg/agentjobs/procgroup"
 )
 
 // RunJob executes the job, inspects outcome signatures, enforces scope boundaries, and handles retries.
@@ -290,62 +290,41 @@ func (d *Dispatcher) runAgy(ctx context.Context, job *Job, promptText string, la
 
 	cmd := exec.CommandContext(ctx, d.AgyPath, args...)
 	cmd.Dir = job.Worktree
-	cmd.SysProcAttr = sysProcAttrSetsid()
-	cmd.Cancel = func() error {
-		if cmd.Process != nil && cmd.Process.Pid > 0 {
-			return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		}
-		return nil
-	}
-	cmd.WaitDelay = 100 * time.Millisecond
 
 	// Output goes to agent.log as it arrives, so `jobs tail` and `jobs watch` see it during the run.
 	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	var outSink, errSink io.Writer = &stdout, &stderr
 	if f, oErr := os.OpenFile(d.Ledger.AgentLogPath(job.ID), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644); oErr == nil {
 		defer f.Close()
-		cmd.Stdout, cmd.Stderr = io.MultiWriter(&stdout, f), io.MultiWriter(&stderr, f)
+		outSink, errSink = io.MultiWriter(&stdout, f), io.MultiWriter(&stderr, f)
 	}
 
-	err := cmd.Run()
+	err := procgroup.Run(cmd, outSink, errSink, procgroup.DefaultDrain)
+	usage, conversationID := parseAgyEnvelope(stdout.Bytes())
+	return procgroup.ExitCode(err), stdout.String() + "\n" + stderr.String(), usage, conversationID, err
+}
 
-	exitCode := 0
-	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
-			exitCode = exitErr.ExitCode()
-		} else {
-			exitCode = 1
-		}
-	}
-
-	logTail := stdout.String() + "\n" + stderr.String()
-
+// parseAgyEnvelope reads the usage and the conversation id from agy's JSON result.
+func parseAgyEnvelope(raw []byte) (map[string]any, string) {
 	var agyOut struct {
 		ConversationID string         `json:"conversation_id"`
 		Status         string         `json:"status"`
 		Response       string         `json:"response"`
 		Usage          map[string]any `json:"usage"`
 	}
-	_ = json.Unmarshal(stdout.Bytes(), &agyOut)
+	_ = json.Unmarshal(raw, &agyOut)
 	if agyOut.ConversationID == "" {
 		// AGY may print its result envelope followed by an AGY_ERROR line; take the first line that parses.
-		for _, line := range bytes.Split(stdout.Bytes(), []byte("\n")) {
+		for _, line := range bytes.Split(raw, []byte("\n")) {
 			if idx := bytes.IndexByte(line, '{'); idx >= 0 && json.Unmarshal(line[idx:], &agyOut) == nil && agyOut.ConversationID != "" {
 				break
 			}
 		}
 	}
-	if agyOut.ConversationID == "" {
-		raw := stdout.Bytes()
-		if idx := bytes.IndexByte(raw, '{'); idx >= 0 {
-			if lastIdx := bytes.LastIndexByte(raw, '}'); lastIdx > idx {
-				_ = json.Unmarshal(raw[idx:lastIdx+1], &agyOut)
-			}
-		}
+	if idx, lastIdx := bytes.IndexByte(raw, '{'), bytes.LastIndexByte(raw, '}'); agyOut.ConversationID == "" && idx >= 0 && lastIdx > idx {
+		_ = json.Unmarshal(raw[idx:lastIdx+1], &agyOut)
 	}
-
-	return exitCode, logTail, agyOut.Usage, agyOut.ConversationID, err
+	return agyOut.Usage, agyOut.ConversationID
 }
 
 // textAgent reports whether an agent answers in output.md instead of editing the worktree.
