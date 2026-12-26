@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -23,7 +24,13 @@ func testModels() (embedder, reranker string) {
 
 func testIndex(_ request, p params, resp map[string]interface{}) {
 	embedder, _ := testModels()
-	resp["result"] = map[string]interface{}{"namespaces": map[string]int{"test_helpers": len(p.Chunks)}, "embedder_used": embedder}
+	counts := map[string]int{}
+	for _, raw := range p.Chunks {
+		c := struct{ Namespace string }{"test_helpers"}
+		_ = json.Unmarshal(raw, &c)
+		counts[c.Namespace]++
+	}
+	resp["result"] = map[string]interface{}{"namespaces": counts, "embedder_used": embedder}
 }
 
 // testBind answers every step but "no answer".
