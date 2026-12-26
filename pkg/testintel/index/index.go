@@ -1,4 +1,4 @@
-// Package index fills and searches the test namespaces of Test Intelligence (DEN-958): it extracts the test
+// Package index fills and searches the test namespaces of Test Intelligence (958): it extracts the test
 // helpers, specs and fixtures of a repository with dendrite-core's `extract.tests` and stores them in the
 // repository's dendrite-rag index, where `dendrite test plan` binds steps to them.
 package index
