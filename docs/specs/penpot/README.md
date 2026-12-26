@@ -121,7 +121,15 @@ What `dendrite chronos context` and `dendrite_query_context` return in the field
 | a token, every definition that counts | the CSS custom property of that name in `.css`, `.scss`, `.less`, `.svelte` and `.vue` files, every definition | no definition on one side equals one on the other, or the property is not defined |
 | a component's variant property | the props of the Svelte or React file named after the component (`Button.svelte`, `icon-button.tsx`, `Button/index.tsx`) | the file has no prop of that name, and the values are not just states the markup styles (`hover:`, `focus:`, and `default`) or props of their own (`disabled`) |
 
-Names are compared without case and separators: `color.on-primary`, `--color-on-primary` and `Color/OnPrimary` are one. Values are compared after the notation is removed: hex and `rgb()` colours, `px`, `rem` (16 px), `%`, `calc()` and Penpot's unevaluated arithmetic, `var()` references, quotes. The code may add fallback fonts and may have more props. The values of a prop are shown and not compared.
+Names are compared without case and separators (`design.NameKey`): `color.on-primary`, `--color-on-primary` and `Color/OnPrimary` are one. A separator between two numbers counts, so `space.1-5` is not `space.15`. Names that look alike all the same are paired in this order:
+
+1. the custom property written exactly like the token (`space.-1` is `--space--1`, `color.onPrimary` is `--color-onPrimary`);
+2. the one written like it in another style (`Color/OnPrimary` is `--color-on-primary`);
+3. one that differs in separators only (`color.on-primary` and `--color-onprimary`), unless it is written like another token of the linked files.
+
+When more than one pairing is left, nothing is chosen: a value that no candidate has is drift, and otherwise a note names the token and all candidates ("names that cannot be told apart") and the check counts as incomplete. Components (paired with files) and variant properties (paired with props) follow steps 2 and 3. A `var()` means the property of exactly that name, as in CSS.
+
+Values are compared after the notation is removed: hex and `rgb()` colours, `px`, `rem` (16 px), `%`, `calc()` and Penpot's unevaluated arithmetic, `var()` references, quotes, and the names of font weights in a `fontWeights` token (`Bold` is `700`, `Regular` and `normal` are `400`, `Semi Bold` is `600`). `Bold Italic` beside `700` is a note, because a weight says nothing about the style. The code may add fallback fonts and may have more props. The values of a prop are shown and not compared.
 
 These are notes, never drift:
 
@@ -131,6 +139,7 @@ These are notes, never drift:
 - a custom property that is set from a Sass or Less variable (`#{$primary}`);
 - a component without a file of its name;
 - a prop that may exist where the file does not show it: the component takes `props` with a type that is imported, extended or joined with another, collects `...rest`, is made by a call (`forwardRef`, `memo`, `styled`) or a class, is re-exported, or no prop could be read from a React file. A React component without any prop is therefore a note too (DCORE-40 asks dendrite-core to read these forms and to say when a list is not complete);
+- a name that may be more than one name of the code (see above);
 - a state (`hover`, `focus`, `active`, `pressed`, `disabled`) that the file does not show, because a style sheet may draw it;
 - the code defines none of the linked tokens: it keeps them somewhere else. As soon as one is found, the others count as not defined.
 
@@ -138,7 +147,7 @@ These are notes, never drift:
 
 Reading Penpot takes at most 10 s for all links of a ticket; after that it is a note like any other Penpot that cannot be read, and `finish` goes on.
 
-The differences are kept in one comment on the ticket, `[dendrite:drift <fingerprint>]`. It is added with the first difference, edited when the differences change or end, and not touched when they are the same. The directive `[design] drift_gate` (off by default; `dendrite directive set design.drift_gate=true`) lets a difference block `finish`.
+The differences are kept in one comment on the ticket, `[dendrite:drift <fingerprint>]`. It is added with the first difference, edited when the differences change or end, and not touched when they are the same. When something could not be read or compared, the comment says that its list is incomplete and keeps, under a heading of their own, the earlier differences that this check could not compare again. While a linked design cannot be read, agreement in another file does not remove a difference either. An incomplete check that finds no difference leaves the comment as it is, so a failed read never ends known drift. The directive `[design] drift_gate` (off by default; `dendrite directive set design.drift_gate=true`) lets a difference block `finish`.
 
 ## Code block (back-sync)
 
@@ -153,7 +162,7 @@ Props: label: string, variant?: "primary"|"ghost"
 [/dendrite]
 ```
 
-- **What is a component.** An exported function or class with a capital letter in a `.tsx` or `.jsx` file, or a `.svelte` file. It belongs to the design component of the same name; the design's `Path/`, capitals and punctuation do not count. When either side has the name twice nothing is written. Every variant gets the same block.
+- **What is a component.** An exported function or class with a capital letter in a `.tsx` or `.jsx` file, or a `.svelte` file. It belongs to the design component of the same name; the design's `Path/`, capitals and punctuation do not count. `Grid 1.5` and `Grid 15` are two names. When either side has the name twice nothing is written, a block of a component that is gone is not taken away either, and each run says so. Every variant gets the same block.
 - **When it is written.** The symbol hashes of `dendrite-rag` say which files changed since the last write. They change with formatting too, so the block itself, built from normalised types, decides. A component that is gone from the code loses the block.
 - **What counts as gone.** Only a component whose name no file of the repository exports any more, tests and stories aside. `dendrite-rag` lists no symbol for a component wrapped in `memo(...)` or `forwardRef(...)`, so a missing symbol alone is not enough. While the name is still exported somewhere (also under a default export, or outside the library directory) the block stays, and each run says in a note that it may be out of date. This is a text check that would rather find a name too much.
 - **Where it runs.** On the branch finished work merges into, and only on committed code. It writes only with the directive `penpot.sync = true`.

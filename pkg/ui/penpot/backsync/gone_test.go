@@ -133,3 +133,37 @@ func TestAPenpotThatDoesNotAnswerHoldsTheMergeUpOnce(t *testing.T) {
 		testkit.Contains(t, f, "Penpot did not answer within 200ms", "next run")
 	}
 }
+
+// Penpot has a copy of the component. Which one the block belongs to is not known, so neither is touched.
+func TestAGoneComponentTheDesignHasTwiceIsLeftAlone(t *testing.T) {
+	t.Parallel()
+	p, server := synced(t)
+	server.components["copy"] = map[string]any{"id": "copy", "name": "card", "path": "Old", "annotation": block(cardNote)}
+	p.commit(map[string]string{"ui/Card.svelte": ""})
+	for range 2 { // it is not forgotten either
+		rep := run(t, p.options(server))
+		testkit.Equal(t, "updates", len(rep.Updates)+server.count("update-file"), 0)
+		testkit.Contains(t, text(rep), "left alone, the design has 2 components of that name: Card")
+	}
+	delete(server.components, "copy")
+	run(t, p.options(server))
+	testkit.Equal(t, "card", server.annotation(card), "Use it once per page.")
+}
+
+func TestNumbersInNamesAreToldApart(t *testing.T) {
+	t.Parallel()
+	p, server := newProject(t), newPenpot(t)
+	p.commit(map[string]string{"ui/Grid15.svelte": cardSource, "ui/Grid-1-5.svelte": "<p>static</p>\n"})
+	server.components["fifteen"] = map[string]any{"id": "fifteen", "name": "Grid 15", "path": ""}
+	server.components["steps"] = map[string]any{"id": "steps", "name": "Grid 1.5", "path": ""}
+	run(t, p.options(server))
+	testkit.Contains(t, server.annotation("fifteen"), "ui/Grid15.svelte")
+	testkit.Contains(t, server.annotation("steps"), "ui/Grid-1-5.svelte")
+
+	// A state from before names with numbers were told apart has the component under its old key.
+	data, err := os.ReadFile(p.statePath())
+	testkit.Check(t, err)
+	testkit.WriteFile(t, p.statePath(), strings.Replace(string(data), `"grid1-5"`, `"grid1.5"`, 1), 0o644)
+	rep := run(t, p.options(server))
+	testkit.Equal(t, "nothing to say", text(rep), "")
+}

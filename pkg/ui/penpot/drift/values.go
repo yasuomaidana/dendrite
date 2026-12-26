@@ -24,6 +24,9 @@ func compare(kind, designed, coded string) verdict {
 		return unknown
 	}
 	d, c := canonical(designed), canonical(coded)
+	if kind == "fontWeights" {
+		return compareWeights(d, c)
+	}
 	switch {
 	case d == c, kind == "fontFamilies" && strings.HasPrefix(c, d+","): // code may add fallback fonts
 		return same
@@ -31,6 +34,37 @@ func compare(kind, designed, coded string) verdict {
 		return unknown // oklch(), hsl(), a named colour, a gradient
 	}
 	return differs
+}
+
+// weights are the names of the CSS font weights, as Penpot takes them.
+var weights = map[string]string{
+	"thin": "100", "hairline": "100", "extralight": "200", "ultralight": "200", "light": "300",
+	"normal": "400", "regular": "400", "medium": "500", "semibold": "600", "demibold": "600", "bold": "700",
+	"extrabold": "800", "ultrabold": "800", "black": "900", "heavy": "900", "extrablack": "950", "ultrablack": "950",
+}
+
+// compareWeights judges two canonical font weights. Penpot also takes "bold italic"; when only one side says italic
+// the weights may agree, but the style is not known.
+func compareWeights(designed, coded string) verdict {
+	d, designItalic := weight(designed)
+	c, codeItalic := weight(coded)
+	switch {
+	case d != c:
+		return differs
+	case designItalic != codeItalic:
+		return unknown
+	}
+	return same
+}
+
+// weight is the number of a named weight, or the text as it is, and whether it is italic.
+func weight(s string) (number string, italic bool) {
+	s, italic = strings.CutSuffix(s, "italic")
+	s = strings.NewReplacer(" ", "", "-", "", "_", "").Replace(s)
+	if n, ok := weights[s]; ok {
+		return n, italic
+	}
+	return s, italic
 }
 
 var (

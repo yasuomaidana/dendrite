@@ -21,16 +21,28 @@ var interaction = []string{"hover", "focus", "focused", "focus-visible", "active
 // The code may have more props: a design shows only what changes the look.
 func (c *comparison) components(wanted []*linked) {
 	var without, hidden []string
+	designed := names{}
+	for _, in := range wanted {
+		for _, comp := range in.file.Components {
+			designed.add(baseName(comp))
+		}
+	}
 	for _, in := range wanted {
 		for _, comp := range in.components {
 			if len(comp.Props) == 0 {
 				continue
 			}
-			name := comp.Name[strings.LastIndex(comp.Name, "/")+1:]
-			files := c.src.files[design.NameKey(name)]
-			if len(files) == 0 {
+			in := find(baseName(comp), designed, c.src.fileNames, spelled)
+			if len(in.names) == 0 {
 				without = append(without, design.OneLine(comp.Name))
 				continue
+			}
+			var files []string
+			for _, n := range in.names {
+				files = append(files, c.src.files[n]...)
+			}
+			if in.unclear {
+				c.collides(comp.Name, files)
 			}
 			hidden = append(hidden, c.component(comp, files)...)
 		}
@@ -42,6 +54,9 @@ func (c *comparison) components(wanted []*linked) {
 		c.rep.unread("props that may exist where the file does not show them (an imported type, ...rest, forwardRef, a state in a style sheet): %s", errors.New(strings.Join(hidden, ", ")))
 	}
 }
+
+// baseName is the name of a component without its path.
+func baseName(c design.Component) string { return c.Name[strings.LastIndex(c.Name, "/")+1:] }
 
 // component compares one component with the props and states of all files that carry its name. It returns the
 // properties that are missing there without proof that the code has none.
@@ -60,11 +75,19 @@ func (c *comparison) component(comp design.Component, files []string) (hidden []
 	if len(props) > 0 {
 		has = strings.Join(props, ", ")
 	}
+	designed, coded := names{}, namesOf(props)
+	for _, p := range comp.Props {
+		designed.add(p.Name)
+	}
 	drawn = slices.Concat(resting, drawn, props) // a state can be a prop of its own: disabled
 	for _, p := range comp.Props {
 		key, shown := fmt.Sprintf("prop %s.%s", comp.Name, p.Name), strings.Join(p.Values, "|")
+		in := find(p.Name, designed, coded, spelled)
+		if in.unclear {
+			c.collides(comp.Name+"."+p.Name, in.names)
+		}
 		switch {
-		case hasName(props, p.Name) || allIn(p.Values, drawn):
+		case len(in.names) > 0 || allIn(p.Values, drawn):
 			c.add(key, shown, shown)
 		case open || allIn(p.Values, slices.Concat(drawn, interaction)):
 			hidden = append(hidden, fmt.Sprintf("%s.%s (%s)", comp.Name, p.Name, strings.Join(files, ", ")))

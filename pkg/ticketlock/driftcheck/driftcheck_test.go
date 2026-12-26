@@ -2,6 +2,10 @@ package driftcheck_test
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +21,7 @@ import (
 	"Dendrite/pkg/tracker/plane"
 	"Dendrite/pkg/ui/penpot/design"
 	"Dendrite/pkg/ui/penpot/drift"
+	"Dendrite/pkg/ui/penpot/rpc"
 )
 
 func TestMain(m *testing.M) { planetest.Main(m) }
@@ -78,6 +83,103 @@ func TestReportLeavesTheSameDriftAlone(t *testing.T) {
 	if err := driftcheck.Report(context.Background(), l, "DEN-377", driftOf("2")); err == nil || !strings.Contains(err.Error(), "read the comments of DEN-377") {
 		t.Errorf("read: %v", err)
 	}
+}
+
+// linkedDesigns is a ticket whose links point to the Penpot files one and two, each with the DTCG tokens given for it.
+// A file that is taken out of files cannot be read any more.
+type linkedDesigns struct {
+	t     *testing.T
+	dir   string
+	files map[string]string
+	open  func() (design.Caller, error)
+	life  *ticketlock.Lifecycle
+	board *planetest.Board
+}
+
+func newLinkedDesigns(t *testing.T, one, two string) linkedDesigns {
+	t.Helper()
+	d := linkedDesigns{t: t, dir: t.TempDir(), files: map[string]string{"one": one, "two": two}}
+	d.life, d.board = ticketOn(t)
+	testkit.GitInit(t, d.dir, "main")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var ask struct{ ID string }
+		_ = json.NewDecoder(r.Body).Decode(&ask)
+		tokens, there := d.files[ask.ID]
+		if !there {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_, _ = fmt.Fprintf(w, `{"id":%q,"name":"UI","revn":1,"data":{"tokensLib":{"s":{%s}},"components":{}}}`, ask.ID, tokens)
+	}))
+	t.Cleanup(srv.Close)
+	d.open = func() (design.Caller, error) { return rpc.New(srv.URL, "k", srv.Client()) }
+	return d
+}
+
+// comment checks the designs against the style sheet and returns the text of the only comment.
+func (d linkedDesigns) comment(css string) string {
+	d.t.Helper()
+	ctx := context.Background()
+	testkit.WriteFile(d.t, filepath.Join(d.dir, "a.css"), css, 0o644)
+	rep := drift.Check(ctx, d.dir, []design.Link{{FileID: "one"}, {FileID: "two"}}, d.open)
+	testkit.Check(d.t, driftcheck.Report(ctx, d.life, "DEN-377", rep))
+	got := d.board.Texts("DEN-377")
+	testkit.Equal(d.t, "comments", len(got), 1)
+	return got[0]
+}
+
+func spacing(name, value string) string {
+	return fmt.Sprintf(`%q:{"$type":"spacing","$value":%q}`, name, value)
+}
+
+const (
+	tokenA    = "- token a: design 1, code 2px (a.css)"
+	tokenB    = "- token b: design 1, code 2px (a.css)"
+	isPartial = "This list is incomplete"
+	earlier   = "Listed by an earlier check and not compared this time:"
+)
+
+func TestAnIncompleteCommentSaysSoAndKeepsTheKnownDrift(t *testing.T) {
+	d := newLinkedDesigns(t, spacing("a", "1"), spacing("b", "1"))
+	const both = ":root { --a: 2px; --b: 2px }"
+	all := d.comment(both)
+	testkit.Contains(t, all, tokenA, tokenB)
+	testkit.NotContains(t, all, isPartial)
+
+	two := d.files["two"]
+	delete(d.files, "two")
+	_, kept, found := strings.Cut(d.comment(both), earlier)
+	if !found || !strings.Contains(kept, tokenB) || strings.Contains(kept, tokenA) {
+		t.Errorf("only b was not compared again: %q", kept)
+	}
+	testkit.Contains(t, d.comment(":root { --a: 3px; --b: 2px }"), "- token a: design 1, code 3px (a.css)", isPartial, tokenB)
+	testkit.Contains(t, d.comment(":root { --a: 1px; --b: 2px }"), tokenB) // no difference is left in what was read
+
+	d.files["two"] = two
+	testkit.Equal(t, "readable again", strings.Contains(d.comment(both), isPartial), false)
+	delete(d.files, "two")
+	partial := d.comment(both)
+	d.board.Fail("PATCH", 0) // nothing changed, so the comment is not edited
+	testkit.Equal(t, "the same again", d.comment(both), partial)
+}
+
+// Token a agrees in the file that is read; the difference that was known came from the other file.
+func TestATokenOfAnUnreadFileIsNotTakenForSolved(t *testing.T) {
+	d := newLinkedDesigns(t, spacing("a", "2")+","+spacing("c", "1"), spacing("a", "1"))
+	const css = ":root { --a: 2px; --c: 5px }"
+	testkit.Contains(t, d.comment(css), tokenA)
+	delete(d.files, "two")
+	testkit.Contains(t, d.comment(css), "- token c: ", earlier, tokenA)
+}
+
+// The names of x collide, so no check is complete. What was compared and is right now must leave the list all the same.
+func TestASolvedDifferenceLeavesAnIncompleteList(t *testing.T) {
+	d := newLinkedDesigns(t, spacing("a", "1")+","+spacing("b", "1")+","+spacing("xyz", "1"), "")
+	const collide = "; --x-yz: 1px; --xy-z: 2px }"
+	testkit.Contains(t, d.comment(":root { --a: 2px; --b: 2px"+collide), tokenA, tokenB, isPartial)
+	testkit.NotContains(t, d.comment(":root { --a: 1px; --b: 2px"+collide), "token a:", earlier)
+	testkit.Contains(t, d.comment(":root { --a: 2px; --xyz: 9px }"), "- token xyz: design 1, code 9px (a.css)")
+	testkit.Contains(t, d.comment(":root { --a: 2px"+collide), earlier, "- token xyz: design 1, code 9px (a.css)")
 }
 
 func TestLinkedReadsTheLinksOfTheTicket(t *testing.T) {

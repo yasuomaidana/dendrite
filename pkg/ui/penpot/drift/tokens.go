@@ -12,10 +12,16 @@ import (
 // keeps its tokens elsewhere or under other names, which is a note and not a list of missing tokens.
 func (c *comparison) tokens(wanted []*linked) {
 	found := map[verdict][]string{}
+	designed := names{}
+	for _, in := range wanted {
+		for _, t := range in.file.Tokens { // a token no link points to still claims its name in the code
+			designed.add(t.Name)
+		}
+	}
 	for _, in := range wanted {
 		for _, name := range in.tokens {
 			if defs := in.file.Definitions(name); len(defs) > 0 { // a shared library is not read
-				v := c.token(name, defs)
+				v := c.token(name, defs, designed)
 				found[v] = append(found[v], name)
 			}
 		}
@@ -35,14 +41,29 @@ func (c *comparison) tokens(wanted []*linked) {
 }
 
 // token compares one token and records the pair, unless its values cannot be compared.
-func (c *comparison) token(name string, defs []design.Token) verdict {
-	key, shown, coded := "token "+name, designText(defs), c.src.props[design.NameKey(name)]
+func (c *comparison) token(name string, defs []design.Token, designed names) verdict {
+	in := find(name, designed, c.src.propNames, cssName, spelled)
+	var coded []definition
+	for _, n := range in.names {
+		coded = append(coded, c.src.props[n]...)
+	}
+	key, shown := "token "+name, designText(defs)
 	v := c.src.judge(defs, coded)
+	// A value that no candidate has is drift however the names belong together. One that some have proves nothing.
+	if v == same && in.unclear || v == partly && len(in.names) > 1 {
+		v = unpaired
+	}
 	switch v {
+	case unpaired:
+		properties := make([]string, len(in.names))
+		for i, n := range in.names {
+			properties[i] = "--" + n
+		}
+		c.collides(name, properties)
 	case same, partly:
 		c.add(key, shown, shown)
 	case differs:
-		c.add(key, shown, codeText(coded))
+		c.add(key, shown, codeText(coded, len(in.names) > 1))
 	case absent:
 		c.design[key] = shown
 	}
@@ -57,6 +78,7 @@ const (
 	absent
 	differs
 	unknown
+	unpaired // more than one name of the code may be the token
 )
 
 // judge compares every definition in the design with every one in the code: a token has one for each theme on both
@@ -115,11 +137,15 @@ func designText(defs []design.Token) string {
 	return joinUnique(parts)
 }
 
-// codeText is what the code says and where.
-func codeText(coded []definition) string {
+// codeText is what the code says and where, with the names of the properties when there are several.
+func codeText(coded []definition, named bool) string {
 	var parts []string
 	for _, d := range coded {
-		parts = append(parts, fmt.Sprintf("%s (%s)", d.value, d.file))
+		text := fmt.Sprintf("%s (%s)", d.value, d.file)
+		if named {
+			text = "--" + d.name + ": " + text
+		}
+		parts = append(parts, text)
 	}
 	return joinUnique(parts)
 }
