@@ -22,20 +22,21 @@ func Linked(ctx context.Context, dir, ticket string) *drift.Report {
 
 // Board keeps one comment of a kind on a ticket; the ticket lifecycle is one.
 type Board interface {
-	KeptComment(ctx context.Context, ticket, kind string) (id, mark string, err error)
+	KeptComment(ctx context.Context, ticket, kind string) (id, mark, text string, err error)
 	KeepComment(ctx context.Context, ticket, id, kind, mark, body string) error
 }
 
 const kind = "drift"
 
 // Report keeps the drift of a ticket in one comment: added with the first difference, edited when the differences
-// change or end, and left alone when they are the ones it already lists.
+// change or end, and left alone when it already says the same. A check that is not complete is said to be so, keeps the
+// earlier differences it could not compare again, and never ends the list.
 func Report(ctx context.Context, b Board, ticket string, rep *drift.Report) error {
-	id, listed, err := b.KeptComment(ctx, ticket, kind)
+	id, listed, text, err := b.KeptComment(ctx, ticket, kind)
 	if err != nil {
 		return err
 	}
-	mark, body := rep.Fingerprint(), rep.Summary()
+	mark, body := rep.Comment(text)
 	if listed == mark {
 		return nil
 	}

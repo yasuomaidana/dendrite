@@ -383,9 +383,10 @@ func TestBoardParentReportsAParentPlaneNoLongerHas(t *testing.T) {
 func keep(t *testing.T, s *session, id, mark string) string {
 	t.Helper()
 	testkit.Check(t, s.KeepComment(context.Background(), "DEN-377", id, "drift", mark, "text "+mark))
-	kept, got, err := s.KeptComment(context.Background(), "DEN-377", "drift")
+	kept, got, text, err := s.KeptComment(context.Background(), "DEN-377", "drift")
 	testkit.Check(t, err)
 	testkit.Equal(t, "mark", got, mark)
+	testkit.Contains(t, text, "] text "+mark+"\n") // the footer is on a line of its own
 	return kept
 }
 
@@ -407,7 +408,7 @@ func TestKeepCommentSaysWhatFails(t *testing.T) {
 		t.Errorf("a failed edit: %v", err)
 	}
 	s.board.Fail("comments/", 0)
-	if _, _, err := s.KeptComment(ctx, "DEN-377", "drift"); err == nil {
+	if _, _, _, err := s.KeptComment(ctx, "DEN-377", "drift"); err == nil {
 		t.Error("unreadable comments are an error")
 	}
 }

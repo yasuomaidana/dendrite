@@ -33,6 +33,24 @@ type Board struct {
 	comments map[string][]*BoardComment
 	counter  int
 	failures []*failure
+	stored   func(html string) string
+}
+
+// StoreAs makes the board keep the HTML of a comment as rewrite returns it: the real Plane does not keep every
+// comment as it was sent (it writes out the quotes that were sent as entities, for one).
+func (b *Board) StoreAs(rewrite func(html string) string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.stored = rewrite
+}
+
+// sent is the HTML of a comment in a request, as the board keeps it.
+func (b *Board) sent(body map[string]any) string {
+	html, _ := body["comment_html"].(string)
+	if b.stored != nil {
+		html = b.stored(html)
+	}
+	return html
 }
 
 type failure struct {
@@ -313,14 +331,13 @@ func (i *boardIssue) patch(body map[string]any) {
 func (b *Board) commentRoute(w http.ResponseWriter, r *http.Request, issue *boardIssue, parts []string, body map[string]any) {
 	switch {
 	case len(parts) == 2 && r.Method == http.MethodPost:
-		html, _ := body["comment_html"].(string)
-		reply(w, b.addComment(issue.ID, html))
+		reply(w, b.addComment(issue.ID, b.sent(body)))
 	case len(parts) == 2:
 		reply(w, map[string]any{"results": b.commentRows(issue.ID)})
 	case len(parts) == 3 && r.Method == http.MethodPatch:
 		for _, c := range b.comments[issue.ID] {
 			if c.ID == parts[2] {
-				c.HTML, _ = body["comment_html"].(string)
+				c.HTML = b.sent(body)
 				reply(w, c)
 				return
 			}

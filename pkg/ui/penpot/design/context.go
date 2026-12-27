@@ -237,12 +237,22 @@ func OneLine(s string) string {
 }
 
 // NameKey makes the names of design and code comparable: color.on-primary, --color-on-primary and Color/OnPrimary are
-// one, and so are IconButton, icon-button and "Icon Button".
+// one, and so are IconButton, icon-button and "Icon Button". Two numbers stay apart: space.1-5 is not space.15.
+// Different names can still share a key (on-primary and onprimary), so a caller has to expect more than one.
 func NameKey(name string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			return unicode.ToLower(r)
+	var b strings.Builder
+	var last rune
+	apart := false
+	for _, r := range name {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			apart = true
+			continue
 		}
-		return -1
-	}, name)
+		if apart && unicode.IsDigit(last) && unicode.IsDigit(r) {
+			b.WriteByte('-')
+		}
+		b.WriteRune(unicode.ToLower(r))
+		last, apart = r, false
+	}
+	return b.String()
 }
