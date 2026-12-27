@@ -63,11 +63,13 @@ COREPACK_HOME="$HOME/.cache/penpot-mcp/corepack" COREPACK_ENABLE_DOWNLOAD_PROMPT
 
 It builds itself first, which takes a minute, and is ready when it prints `Modern Streamable HTTP endpoint`. `corepack` is named because Node.js 25 and later do not include it, and `pnpm` because version 12 refuses the package. `COREPACK_HOME` keeps this `pnpm` apart from yours.
 
-1. Open the design in Penpot, in Chrome. Open Plugins in the main menu, install `http://localhost:4400/manifest.json` and open the plugin.
+1. Open the design in Penpot, in Chrome, at the address of `PENPOT_PUBLIC_URI` (by default `http://localhost:9000`). At `http://127.0.0.1:9000` the page cannot load your profile (a CORS error in the console). Open Plugins in the main menu, install `http://localhost:4400/manifest.json` and open the plugin.
 2. Click "Connect to MCP server", and allow access to the local network when Chrome asks. Leave the plugin window open: closing it ends the connection.
 3. `DENDRITE_MCP_UPSTREAMS=official_penpot dendrite inter call official_penpot_execute_code '{"code":"return penpot.currentPage.name"}'` answers with the name of the page. "No Penpot plugin instances are currently connected" means that step 2 is missing.
 
 The plugin warns when its version is not Penpot's own (there is no 2.18 of the package). It can write to every design you open while it is connected. Ctrl-C stops the server.
+
+Penpot saves canvas changes with a delay of up to about half a minute. `dendrite chronos design check` and the `penpot_*` tools read the saved file, so wait a moment after a change on the canvas.
 
 ## See what is running
 
