@@ -53,19 +53,26 @@ func TestRunJudgesTheOutputNotTheSpeedOfTheCopy(t *testing.T) {
 	}
 }
 
-// A child that writes without end is stopped too: the copy takes a limited amount after the
-// drain, the run is marked as cut and the child is killed.
+// A child that writes without end is stopped too: each copy takes a limited amount after the
+// command ended, also during the drain, the run is marked as cut and the child is killed.
 func TestRunStopsAChildThatWritesForEver(t *testing.T) {
-	sink := &slowWriter{delay: 200 * time.Millisecond}
-	cmd := script(t, context.Background(), "yes line &\nexit 0\n")
-	start := time.Now()
-	err := run(cmd, sink, sink, 100*time.Millisecond, 1, os.Pipe)
-	if !errors.Is(err, exec.ErrWaitDelay) || !strings.Contains(sink.buf.String(), Incomplete) || time.Since(start) > 30*time.Second {
-		t.Errorf("err = %v after %s, marked = %v", err, time.Since(start), strings.Contains(sink.buf.String(), Incomplete))
-	}
-	for deadline := time.Now().Add(20 * time.Second); syscall.Kill(-cmd.Process.Pid, 0) == nil; time.Sleep(20 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("the child that writes for ever is still running")
+	for name, drain := range map[string]time.Duration{"after the drain": 100 * time.Millisecond, "during the drain": 30 * time.Second} {
+		sink := &slowWriter{delay: 200 * time.Millisecond}
+		cmd := script(t, context.Background(), "yes line &\nexit 0\n")
+		start := time.Now()
+		err := run(cmd, sink, sink, drain, 100000, os.Pipe)
+		marked := strings.Contains(sink.buf.String(), Incomplete+": a process went on writing")
+		if !errors.Is(err, exec.ErrWaitDelay) || !marked || time.Since(start) >= 30*time.Second {
+			t.Errorf("%s: err = %v after %s, marked = %v", name, err, time.Since(start), marked)
+		}
+		// What is taken after the end of the command, one part that was already read, and the mark.
+		if most := 100000 + 32<<10 + 200; sink.buf.Len() > most {
+			t.Errorf("%s: %d bytes were kept, at most %d are allowed", name, sink.buf.Len(), most)
+		}
+		for deadline := time.Now().Add(20 * time.Second); syscall.Kill(-cmd.Process.Pid, 0) == nil; time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: the child that writes for ever is still running", name)
+			}
 		}
 	}
 }
@@ -169,5 +176,49 @@ func TestRunReportsAPipeThatCannotBeOpened(t *testing.T) {
 				t.Errorf("pipe %d: an opened pipe was left open", failAt)
 			}
 		}
+	}
+}
+
+// A sink that fails while the command still writes must not leave the command blocked on a full
+// pipe until its deadline: the command gets a broken pipe, and the run ends as cut output that
+// names the cause.
+func TestRunEndsACommandWhoseOutputCannotBeWritten(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	var errOut bytes.Buffer
+	err := Run(script(t, ctx, "head -c 400000 /dev/zero\nexit 0\n"), &brokenAfter{}, &errOut, 0)
+	if ctx.Err() != nil {
+		t.Fatalf("the run waited for its deadline: %v", err)
+	}
+	if !errors.Is(err, exec.ErrWaitDelay) || !strings.Contains(errOut.String(), Incomplete+": the output could not be copied") {
+		t.Errorf("err = %v, stderr = %q", err, errOut.String())
+	}
+}
+
+// leaderWatch notes, at each write, whether the id of the command is still taken.
+type leaderWatch struct {
+	buf   bytes.Buffer // a named field, so that io.Copy has to use Write
+	cmd   *exec.Cmd
+	taken []bool
+}
+
+func (w *leaderWatch) Write(p []byte) (int, error) {
+	w.taken = append(w.taken, syscall.Kill(w.cmd.Process.Pid, 0) == nil)
+	return w.buf.Write(p)
+}
+
+// The id of the command, which is also the id of its group, stays taken until the output is dealt
+// with: a kill of the group can then never reach a new process that was given the same id.
+func TestRunKeepsTheProcessIDUntilTheOutputEnded(t *testing.T) {
+	cmd := script(t, context.Background(), "echo early\n( sleep 0.6; echo late ) &\nexit 0\n")
+	sink := &leaderWatch{cmd: cmd}
+	if err := Run(cmd, sink, sink, 0); err != nil || sink.buf.String() != "early\nlate\n" {
+		t.Fatalf("err = %v, output = %q", err, sink.buf.String())
+	}
+	if last := sink.taken[len(sink.taken)-1]; !last {
+		t.Errorf("the id %d was free again while output was still read: %v", cmd.Process.Pid, sink.taken)
+	}
+	if err := syscall.Kill(cmd.Process.Pid, 0); !errors.Is(err, syscall.ESRCH) {
+		t.Errorf("the command was not reaped: %v", err)
 	}
 }

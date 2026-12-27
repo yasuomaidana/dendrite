@@ -8,24 +8,34 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"sync/atomic"
 	"syscall"
 	"time"
+	"unsafe"
 )
 
 // DefaultDrain is how long children of a command that has ended may keep its output open.
 const DefaultDrain = 2 * time.Second
 
-// takeAfterDrain is how much output, already written, a copy still takes once the drain is over.
+// takeAfterDrain is how much output each copy still takes after the command ended.
 const takeAfterDrain = 16 << 20
 
 // Incomplete marks, in the output itself, a run whose output was cut.
 const Incomplete = "output_incomplete"
 
+// errStillOpen says that a process still held the output after the drain, errEndless that more
+// output followed the end of the command than a copy takes.
+var (
+	errStillOpen = errors.New("the output was still open")
+	errEndless   = errors.New("a process went on writing after the command ended, more than is taken")
+)
+
 // Run starts cmd (made with exec.CommandContext) in its own process group and copies its output
 // until the output ends. Cancelling the context kills the whole group. When a process still holds
-// the output drain after cmd ended, what was written is kept and marked with Incomplete, the group
-// is killed, and a run that ended with status 0 is reported as exec.ErrWaitDelay: its output may
-// be incomplete, so it is not a success. A drain of 0 or less means DefaultDrain.
+// the output drain after cmd ended, or when the output cannot be copied, what was written is kept
+// and marked with Incomplete, the group is killed, and a run that ended with status 0 is reported
+// as exec.ErrWaitDelay: its output may be incomplete, so it is not a success. A drain of 0 or less
+// means DefaultDrain.
 func Run(cmd *exec.Cmd, stdout, stderr io.Writer, drain time.Duration) error {
 	return run(cmd, stdout, stderr, drain, takeAfterDrain, os.Pipe)
 }
@@ -52,81 +62,147 @@ func run(cmd *exec.Cmd, stdout, stderr io.Writer, drain time.Duration, take int,
 	if stderr != stdout {
 		sinks = append(sinks, stderr)
 	}
-	var ends []*os.File // a read end and a write end for each sink
+	ends, err := openPipes(len(sinks), pipe) // a read end and a write end for each sink
 	defer func() {
 		for _, f := range ends {
 			_ = f.Close()
 		}
 	}()
-	for range sinks {
-		r, w, err := pipe()
-		if err != nil {
-			return err
-		}
-		ends = append(ends, r, w)
+	if err != nil {
+		return err
 	}
 	cmd.Stdout, cmd.Stderr = ends[1], ends[len(ends)-1]
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	cut := make(chan bool, len(sinks))
+	var ended atomic.Bool
+	cut := make(chan error, len(sinks))
 	for i, sink := range sinks {
-		go func() { cut <- copyOutput(sink, ends[2*i], take) }()
+		out := &afterExit{sink: sink, ended: &ended, left: take}
+		go func() { cut <- copyOutput(out, ends[2*i]) }()
 	}
-	err := cmd.Wait()
+	// The command is reaped (cmd.Wait) only after its group was killed: until then its id, which is
+	// also the id of the group, cannot be given to another process.
+	waitExited(cmd.Process.Pid)
+	ended.Store(true)
 	_, _ = ends[1].Close(), ends[len(ends)-1].Close()
-	if !outputEnded(ends, cut, len(sinks), drain) {
+	var incomplete error
+	if cause := outputEnded(ends, cut, len(sinks), drain); cause != nil {
 		_ = cmd.Cancel()
-		_, _ = fmt.Fprintf(stderr, "\n%s: the output was still open %s after the command ended; what follows is lost\n", Incomplete, drain)
-		if err == nil {
-			err = exec.ErrWaitDelay
-		}
+		incomplete = markIncomplete(stderr, cause, drain)
 	}
-	return err
+	if err := cmd.Wait(); err != nil {
+		return err
+	}
+	return incomplete
 }
 
-// outputEnded waits for every copy and reports whether each one reached the end of its output.
-// After drain the copies stop waiting for more output (see copyOutput).
-func outputEnded(ends []*os.File, cut <-chan bool, copies int, drain time.Duration) bool {
+// openPipes opens n pipes and returns their ends, also the ones opened before a failure.
+func openPipes(n int, pipe func() (*os.File, *os.File, error)) ([]*os.File, error) {
+	var ends []*os.File
+	for range n {
+		r, w, err := pipe()
+		if err != nil {
+			return ends, err
+		}
+		ends = append(ends, r, w)
+	}
+	return ends, nil
+}
+
+// markIncomplete writes the reason for the cut output after it and returns it as exec.ErrWaitDelay.
+func markIncomplete(stderr io.Writer, cause error, drain time.Duration) error {
+	reason := "the output could not be copied: " + cause.Error()
+	switch cause {
+	case errStillOpen:
+		reason = fmt.Sprintf("the output was still open %s after the command ended", drain)
+	case errEndless:
+		reason = cause.Error()
+	}
+	_, _ = fmt.Fprintf(stderr, "\n%s: %s; what follows is lost\n", Incomplete, reason)
+	return fmt.Errorf("%w: %s", exec.ErrWaitDelay, reason)
+}
+
+// afterExit passes output on to sink and, once the command has ended, lets through at most left
+// more bytes: a child that writes without end fills neither the memory nor the log.
+type afterExit struct {
+	sink  io.Writer
+	ended *atomic.Bool
+	left  int
+}
+
+func (w *afterExit) Write(p []byte) (int, error) {
+	if w.ended.Load() {
+		if w.left -= len(p); w.left < 0 {
+			return 0, errEndless
+		}
+	}
+	return w.sink.Write(p)
+}
+
+// waitExited waits until the process has ended and leaves it unreaped.
+func waitExited(pid int) {
+	var info [128]byte // room for a siginfo_t
+	for {
+		_, _, errno := syscall.Syscall6(syscall.SYS_WAITID, pidOnly, uintptr(pid), uintptr(unsafe.Pointer(&info)), syscall.WEXITED|syscall.WNOWAIT, 0, 0)
+		if errno != syscall.EINTR {
+			return
+		}
+	}
+}
+
+// pidOnly is P_PID, the id type of waitid(2) for one process; it is 1 on Linux and on macOS.
+const pidOnly = 1
+
+// outputEnded waits for every copy and reports why the output is incomplete, nil when each copy
+// reached the end of its output. After drain the copies stop waiting for more output (see
+// copyOutput).
+func outputEnded(ends []*os.File, cut <-chan error, copies int, drain time.Duration) error {
 	timer := time.AfterFunc(drain, func() {
 		for i := 0; i < len(ends); i += 2 {
 			_ = ends[i].SetReadDeadline(time.Now())
 		}
 	})
 	defer timer.Stop()
-	ended := true
+	var cause error
 	for range copies {
-		if <-cut {
-			ended = false
+		if err := <-cut; err != nil && (cause == nil || cause == errStillOpen) {
+			cause = err
 		}
 	}
-	return ended
+	return cause
 }
 
-// copyOutput copies r to sink until the output ends and reports whether it was cut. When the read
-// deadline passes it stops waiting for more, but it still takes what is already written, with
-// reads that never wait: a late copy or a slow sink loses nothing. The output is cut only when a
-// process still holds it open, when more than take bytes were waiting (a child that writes without
-// end), or when the sink refuses it.
-func copyOutput(sink io.Writer, r *os.File, take int) bool {
+// copyOutput copies r to sink until the output ends and reports why it was cut, nil when it was
+// not. When the read deadline passes it stops waiting for more, but it still takes what is already
+// written, with reads that never wait: a late copy or a slow sink loses nothing. The output is cut
+// only when a process still holds it open (errStillOpen), when the sink has had its share after the
+// end of the command (errEndless, a child that writes without end), or when it cannot be copied. A
+// copy that stops early closes r, so that a process which still writes gets a broken pipe and is
+// not left blocked on a full one.
+func copyOutput(sink io.Writer, r *os.File) error {
 	_, err := io.Copy(sink, r)
 	if !errors.Is(err, os.ErrDeadlineExceeded) {
-		return err != nil
+		if err != nil {
+			_ = r.Close()
+		}
+		return err
 	}
 	// A read after its deadline fails before it looks at the pipe, so the deadline goes first.
 	_ = r.SetReadDeadline(time.Time{})
 	buf := make([]byte, 32<<10)
-	for taken := 0; taken < take; {
+	for {
 		n, err := readNow(r, buf)
+		if n <= 0 && err != nil {
+			return errStillOpen // nothing there while a process holds it
+		}
 		if n <= 0 {
-			return err != nil // the end of the output, or nothing there while a process holds it
+			return nil // the end of the output
 		}
 		if _, err := sink.Write(buf[:n]); err != nil {
-			return true
+			return err
 		}
-		taken += n
 	}
-	return true
 }
 
 // readNow reads what is in the pipe at this moment and never waits: 0 bytes and no error is the
