@@ -19,10 +19,10 @@ const checklistSample = `# Status
 | a | b |
 
 ### Milestone 1: Core
-- [x] **OXI-101**: Aligned Storage
+- [x] **PROJ-101**: Aligned Storage
 - [ ] Ticket 9.2.1: DAG solver for pool (` + "`embedag-core`" + `)
   - [ ] nested acceptance criterion is ignored
-- [~] DOC-102 Layered Loader — fluent builder and overrides
+- [~] APP-102 Layered Loader — fluent builder and overrides
 ### Milestone 2: Extras
 - [ ] Untitled idea without an ID
 - [x]
@@ -34,9 +34,9 @@ func TestParseChecklist_FormatsAndMilestones(t *testing.T) {
 		t.Fatalf("got %d items; want 4: %+v", len(items), items)
 	}
 	want := []ChecklistItem{
-		{Key: "OXI-101", Title: "Aligned Storage", Milestone: "Milestone 1: Core", Status: tracker.StatusDone},
+		{Key: "PROJ-101", Title: "Aligned Storage", Milestone: "Milestone 1: Core", Status: tracker.StatusDone},
 		{Key: "9.2.1", Title: "DAG solver for pool (`embedag-core`)", Milestone: "Milestone 1: Core", Status: tracker.StatusTodo},
-		{Key: "DOC-102", Title: "Layered Loader", Detail: "fluent builder and overrides", Milestone: "Milestone 1: Core", Status: tracker.StatusInProgress},
+		{Key: "APP-102", Title: "Layered Loader", Detail: "fluent builder and overrides", Milestone: "Milestone 1: Core", Status: tracker.StatusInProgress},
 	}
 	for i, w := range want {
 		if items[i] != w {
@@ -71,7 +71,7 @@ func TestImportChecklist_CreatesOncePerKeyWithStatesAndModules(t *testing.T) {
 				{"id": "st-verify", "name": "To Verify", "group": "started"},
 				{"id": "st-done", "name": "Done", "group": "completed"}]}`))
 		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/issues/"):
-			_, _ = w.Write([]byte(`{"results": [{"id": "old", "name": "[OXI-101] Aligned Storage", "external_id": "OXI-101", "external_source": "dendrite-checklist"}]}`))
+			_, _ = w.Write([]byte(`{"results": [{"id": "old", "name": "[PROJ-101] Aligned Storage", "external_id": "PROJ-101", "external_source": "dendrite-checklist"}]}`))
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/issues/"):
 			var b map[string]interface{}
 			raw, _ := io.ReadAll(r.Body)

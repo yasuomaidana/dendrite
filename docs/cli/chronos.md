@@ -461,7 +461,7 @@ dendrite chronos request <peer-alias|IDENT> [flags]
 | `--synapse` | The synapse the request belongs to (required when several are shared) |
 
 ```bash
-dendrite chronos request imagelib --name "Expose a batch resize API" --desc "the app needs ..." --from DOC-12
+dendrite chronos request imagelib --name "Expose a batch resize API" --desc "the app needs ..." --from PROJ-12
 ```
 
 ### `dendrite chronos states reconcile`

@@ -4,6 +4,10 @@ All notable changes to Dendrite are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Changed
+
+- **Dendrite names no project outside its own ecosystem (DEN-976):** the library catalogue behind the `dendrite_dist_*` tools and `dendrite mesh` no longer has any user's own repositories built in. Your own libraries now come from `~/.dendrite/distcodebase.toml` (`[[source]]` and `[[library]]`) and from the members of your synapses, and still rank first. Examples, tests and docs use neutral names.
+
 ## [0.1.1] - 2026-12-27
 
 **Before you update:** Playwright now starts with Bun when `bunx` is on the `PATH`; it was always `npx`. Set `DENDRITE_NPM_LAUNCHER=npx` in `~/.dendrite/.env` to keep npx (DEN-1136).

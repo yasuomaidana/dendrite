@@ -110,8 +110,8 @@ func TestCoverage_RunLlamaCpp_Branches(t *testing.T) {
 		d.HTTPClient = nil
 
 		job := &Job{
-			ID:       "DEN-OXI-1",
-			Ticket:   "DEN-OXI",
+			ID:       "DEN-PROJ-1",
+			Ticket:   "DEN-PROJ",
 			Agent:    "llamacpp",
 			Worktree: t.TempDir(),
 		}
@@ -132,8 +132,8 @@ func TestCoverage_RunLlamaCpp_Branches(t *testing.T) {
 		d.LlamaCppEndpoint = "http://invalid-url\x7f"
 
 		job := &Job{
-			ID:       "DEN-OXI-2",
-			Ticket:   "DEN-OXI",
+			ID:       "DEN-PROJ-2",
+			Ticket:   "DEN-PROJ",
 			Agent:    "llamacpp",
 			Worktree: t.TempDir(),
 		}
@@ -165,8 +165,8 @@ func TestCoverage_RunLlamaCpp_Branches(t *testing.T) {
 		d.LlamaCppEndpoint = server.URL
 
 		job := &Job{
-			ID:       "DEN-OXI-3",
-			Ticket:   "DEN-OXI",
+			ID:       "DEN-PROJ-3",
+			Ticket:   "DEN-PROJ",
 			Agent:    "llamacpp",
 			Worktree: t.TempDir(),
 		}
@@ -196,8 +196,8 @@ func TestCoverage_RunLlamaCpp_Branches(t *testing.T) {
 		d.LlamaCppEndpoint = server.URL
 
 		job := &Job{
-			ID:       "DEN-OXI-4",
-			Ticket:   "DEN-OXI",
+			ID:       "DEN-PROJ-4",
+			Ticket:   "DEN-PROJ",
 			Agent:    "llamacpp",
 			Worktree: t.TempDir(),
 		}
