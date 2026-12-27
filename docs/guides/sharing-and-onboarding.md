@@ -54,8 +54,8 @@ flowchart TD
 
 ## 3. Installation & Updates
 
-### Option A: Install from git (current path)
-No release binaries are published yet. Install from the repositories instead. Stable tracks `main` everywhere, and `--dev` tracks `develop`:
+### Option A: Install from git
+This installs Dendrite and builds its sidecars from their repositories. Stable tracks `main` everywhere, and `--dev` tracks `develop`:
 ```bash
 curl -sSL https://raw.githubusercontent.com/yasuomaidana/dendrite/main/scripts/install.sh | bash
 dendrite version
@@ -64,9 +64,9 @@ dendrite version
 ### Option B: Update an existing install
 ```bash
 dendrite update --dev            # inside the checkout: sync synapse siblings, rebuild them and dendrite
-dendrite update                  # once releases exist: download, verify SHA-256, swap with rollback
+dendrite update                  # download the latest release, verify SHA-256, swap with rollback
 ```
-Release assets are expected as `dendrite_<os>_<arch>` plus `dendrite_<os>_<arch>.sha256` on `github.com/yasuomaidana/dendrite/releases`. Until a release workflow publishes them, `dendrite update` reports that none exists and points to `--dev`.
+Releases from v0.1.1 on have the files `dendrite_<os>_<arch>` and `dendrite_<os>_<arch>.sha256` for macOS and Linux, on `github.com/yasuomaidana/dendrite/releases`. When the latest release has none for your platform, `dendrite update` installs from git instead.
 
 See [DEVELOPMENT.md](../DEVELOPMENT.md) for working across the sibling repositories (local vs. remote sources).
 
