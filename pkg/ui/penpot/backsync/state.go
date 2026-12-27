@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"Dendrite/pkg/fsutil"
+	"Dendrite/pkg/ui/penpot/design"
 )
 
 // shown is a component a design already shows: its name in the code and the signature of that code.
@@ -22,6 +23,12 @@ func loadState(path string) state {
 	data, _, err := fsutil.ReadIfPresent(path)
 	if err != nil || json.Unmarshal(data, &s) != nil || s == nil {
 		return state{}
+	}
+	for file, components := range s { // the keys may be from a version that made them in another way
+		s[file] = map[string]shown{}
+		for _, c := range components {
+			s[file][design.NameKey(c.Name)] = c
+		}
 	}
 	return s
 }

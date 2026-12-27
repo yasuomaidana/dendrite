@@ -167,7 +167,7 @@ func (s *syncer) file(id string) error {
 	if err != nil {
 		return err
 	}
-	edits = append(edits, takeAway(doc, gone, next)...)
+	edits = append(edits, s.takeAway(doc, gone, next)...)
 	if s.opts.Write && len(edits) > 0 {
 		if err := w.write(s.ctx, doc, edits); err != nil {
 			return err
@@ -178,10 +178,16 @@ func (s *syncer) file(id string) error {
 	return nil
 }
 
-// takeAway lists the edits that clear the components that are gone, and strikes them from next.
-func takeAway(doc *document, gone []string, next map[string]shown) (edits []edit) {
+// takeAway lists the edits that clear the components that are gone, and strikes them from next. One the design has
+// twice stays as it is, and stays open for the next run.
+func (s *syncer) takeAway(doc *document, gone []string, next map[string]shown) (edits []edit) {
 	for _, key := range gone {
-		for _, group := range doc.named(key) {
+		groups := doc.named(key)
+		if len(groups) > 1 {
+			s.severalInDesign(groups, next[key].Name)
+			continue
+		}
+		for _, group := range groups {
 			edits = append(edits, doc.clear(group)...)
 		}
 		delete(next, key)
@@ -214,7 +220,7 @@ func (s *syncer) edits(doc *document, key string, out *[]edit) (bool, error) {
 		return false, nil
 	case 1:
 	default:
-		s.rep.note("left alone, the design has %d components of that name: %s", len(groups), c.Name)
+		s.severalInDesign(groups, c.Name)
 		return false, nil
 	}
 	props, err := s.lib.props(s.ctx, c)
@@ -227,6 +233,10 @@ func (s *syncer) edits(doc *document, key string, out *[]edit) (bool, error) {
 	}
 	*out = append(*out, edits...)
 	return true, nil
+}
+
+func (s *syncer) severalInDesign(groups []design.Component, name string) {
+	s.rep.note("left alone, the design has %d components of that name: %s", len(groups), name)
 }
 
 // report lists the edits by component: the variants of one component get the same text.
