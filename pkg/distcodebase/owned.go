@@ -66,7 +66,8 @@ func OwnedConfigPath() (string, error) {
 }
 
 // LoadOwned registers the owned sources and libraries listed in the TOML file at path, all at Priority 1. A
-// missing file registers nothing. An entry or key that is wrong is reported and left out; the others stay.
+// missing file registers nothing. An unknown key, a source without an id or with a used one, and a library without
+// a name are reported and left out; the others stay. A syntax error or a value of the wrong type leaves out the file.
 func (r *Registry) LoadOwned(path string) error {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -79,7 +80,7 @@ func (r *Registry) LoadOwned(path string) error {
 	problems := decodeOwned(data, &cfg)
 	var unknown *toml.StrictMissingError
 	if problems != nil && !errors.As(problems, &unknown) {
-		return fmt.Errorf("%s: %w", path, problems)
+		return fmt.Errorf("%s: the whole file is left out: %w", path, atLine(problems))
 	}
 	if err := errors.Join(problems, r.addOwnedSources(cfg), r.addOwnedLibraries(cfg)); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
@@ -100,6 +101,16 @@ func decodeOwned(data []byte, cfg *ownedConfig) error {
 		keys = append(keys, strings.Join(e.Key(), "."))
 	}
 	return fmt.Errorf("unknown key %s: %w", strings.Join(keys, ", "), err)
+}
+
+// atLine puts the line of a syntax error or of a value of the wrong type in front of err.
+func atLine(err error) error {
+	var de *toml.DecodeError
+	if !errors.As(err, &de) {
+		return err
+	}
+	line, _ := de.Position()
+	return fmt.Errorf("line %d: %w", line, err)
 }
 
 func (r *Registry) addOwnedSources(cfg ownedConfig) error {

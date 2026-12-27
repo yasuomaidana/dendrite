@@ -74,7 +74,7 @@ flowchart TD
    capabilities = ["pixels", "imaging"]     # what `dendrite mesh resolve <capability>` searches
    version = "0.3.0"
    ```
-   The file is read on every use, so an edit needs no restart of the MCP server. A key or entry that is wrong is left out: `dendrite mesh` warns on standard error, and the `dendrite_dist_*` tools add a warning to their answer. A synapse member has no language or capabilities; list it here when a capability search should find it.
+   The file is read on every use, so an edit needs no restart of the MCP server. An unknown key, a source without a usable `id` or a library without a `name` is left out; a syntax error or a value of the wrong type leaves out the whole file, and one broken synapse file leaves out the members of all synapses. In each case `dendrite mesh` warns on standard error, and the `dendrite_dist_*` tools add a warning to their answer. A library named like one of the catalogue replaces that entry, capabilities included. A synapse member has no language or capabilities; list it here when a capability search should find it.
 2. **Priority 2 (Curated OSS)**:
    - `wgpu`: `https://github.com/gfx-rs/wgpu` (GPU abstraction, Vulkan, Metal, DX12, WebGPU).
    - `turso`: `https://github.com/tursodatabase/libsql` (Edge SQLite database).

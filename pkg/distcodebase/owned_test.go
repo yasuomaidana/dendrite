@@ -82,6 +82,7 @@ func TestLoadOwnedFailures(t *testing.T) {
 		name, path, want string
 	}{
 		{"not toml", write("bad.toml", "[[source]\n"), "bad.toml"},
+		{"value of the wrong type", write("type.toml", "[[library]]\nname = \"a\"\ncapabilities = \"x\"\n"), "whole file is left out: line 3"},
 		{"duplicate source", write("dup.toml", "[[source]]\nid = \"a\"\n[[source]]\nid = \"a\"\n"), `source "a"`},
 		{"a directory", dir, "is a directory"},
 		{"source without an id", write("noid.toml", "[[source]]\nname = \"a\"\n"), "source without an id"},
@@ -159,7 +160,7 @@ func TestDefaultRegistrySaysWhatItCouldNotLoad(t *testing.T) {
 		want  string
 	}{
 		{"broken owned file", map[string]string{OwnedConfigFile: "[[source]\n"}, OwnedConfigFile},
-		{"broken synapse file", map[string]string{synapse.DirName + "/broken.toml": "[[member]\n"}, "synapses"},
+		{"broken synapse file", map[string]string{synapse.DirName + "/broken.toml": "[[member]\n"}, "no synapse member is loaded"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

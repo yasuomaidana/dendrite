@@ -50,7 +50,7 @@ func (r *Registry) loadUserProjects() error {
 	}
 	owned := r.LoadOwned(path)
 	if err := r.AddSynapseMembers(st); err != nil {
-		return errors.Join(owned, fmt.Errorf("synapses in %s: %w", st.Dir(), err))
+		return errors.Join(owned, fmt.Errorf("no synapse member is loaded from %s: %w", st.Dir(), err))
 	}
 	return owned
 }

@@ -6,7 +6,7 @@ All notable changes to Dendrite are listed here. The format follows [Keep a Chan
 
 ### Changed
 
-- **Dendrite names no project outside its own ecosystem (DEN-976):** the library catalogue behind the `dendrite_dist_*` tools and `dendrite mesh` no longer has any user's own repositories built in. Your own libraries now come from `~/.dendrite/distcodebase.toml` (`[[source]]` and `[[library]]`) and from the members of your synapses, and still rank first. A synapse member has no language or capabilities, so list a library in the file when `dendrite mesh resolve <capability>` should find it. A part of the file or of a synapse that cannot be read is reported. The format is in `docs/features/FEAT-026-distributed-codebase-ecosystem.md`. Examples, tests and docs use neutral names.
+- **Dendrite names no project outside its own ecosystem (DEN-976):** the library catalogue behind the `dendrite_dist_*` tools and `dendrite mesh` no longer has any user's own repositories built in. Your own libraries now come from `~/.dendrite/distcodebase.toml` (`[[source]]` and `[[library]]`) and from the members of your synapses, and still rank first. A synapse member has no language or capabilities, so list a library in the file when `dendrite mesh resolve <capability>` should find it. What cannot be read is left out with a warning. The format is in `docs/features/FEAT-026-distributed-codebase-ecosystem.md`. Examples, tests and docs use neutral names.
 
 ## [0.1.1] - 2026-12-27
 
