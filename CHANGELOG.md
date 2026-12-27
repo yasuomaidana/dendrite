@@ -4,6 +4,12 @@ All notable changes to Dendrite are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-27
+
+**Before you update:** Playwright now starts with Bun when `bunx` is on the `PATH`; it was always `npx`. Set `DENDRITE_NPM_LAUNCHER=npx` in `~/.dendrite/.env` to keep npx (DEN-1136).
+
+This is the first release with binaries for `dendrite update`; v0.1.0 has none. It adds Test Intelligence (`dendrite test plan`, `test index`, `test run`, `test eval`) and the Penpot workflow: designs on tickets, the drift check and the component status after a merge.
+
 ### Added
 
 - **Choose Bun or npx for Playwright (DEN-1136):** `DENDRITE_NPM_LAUNCHER=bun` or `npx` in `~/.dendrite/.env` says what starts the Playwright MCP server, `dendrite test run --e2e` and the HAR conversion of `--load`; `cortex design doctor` checks for the same launcher. A chosen launcher is never replaced by the other one: when it is missing or the value is unknown, `dendrite_upstream_status` or the command says what to install or set. See [`docs/guides/mcp-upstreams.md`](docs/guides/mcp-upstreams.md#choose-bun-or-npx).
@@ -27,6 +33,7 @@ All notable changes to Dendrite are listed here. The format follows [Keep a Chan
 
 ### Fixed
 
+- **The Release workflow fills a release that already exists (DEN-1019):** v0.1.0 has no binaries, because its GitHub release was there before the workflow tried to create it. `scripts/publish-release.sh` now uploads the files and notes to such a release, and a run can be repeated.
 - **A finished agent job is no longer failed because its output was copied late (DEN-1011):** `agy` and `aider` runs gave the copy of the output 100 ms after the process ended; on a loaded machine a run with status 0 then became `exec: WaitDelay expired before I/O complete` and its answer was cut. Both now use one runner (`pkg/agentjobs/procgroup`) that reads the output to its end, so a late copy loses nothing. When a child still holds the output 2 s after the agent ended, when it goes on writing more than 16 MiB after that end, or when the output cannot be written (a full disk under `agent.log`), what was written is kept and marked `output_incomplete` with the cause, the run is not a success, and the child, which used to be left running, is stopped. The agent's process id stays taken until its group was killed, so the kill cannot reach another process. Cancel, timeout and a non-zero exit are reported as before.
 - **`dendrite test plan` without a model searches every check once (DEN-1133):** the rule splitter repeats a step's words as its check, and both were sent to the search ("its background is ... its background is ..."). A check that only repeats the step is now left out; one that says something else is still used.
 - **The drift check tells names with numbers apart (DEN-1134):** `space.1-5` and `space.15` counted as one name, so swapped values were not found and a missing token was reported with the value of the other. Names that look alike are now paired by their exact spelling, `var()` means exactly the property it names (one that names no property is listed with the property that looks like it), several separators count as one (`Brand / Colors/Accent` is `--brand-colors-accent`), and what is still unclear is listed as "names that cannot be told apart" instead of being chosen. The back-sync uses the same names and no longer takes the block from a component that the design has twice.
