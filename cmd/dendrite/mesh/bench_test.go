@@ -4,6 +4,7 @@ import (
 	"Dendrite/cmd/dendrite/internal/cli"
 	"Dendrite/cmd/dendrite/internal/clitest"
 	"Dendrite/pkg/perf"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -72,4 +73,12 @@ func TestFormatMatrixAndScorecard(t *testing.T) {
 var cliOutput = clitest.Output(NewVelocityCmd, NewMeshCmd, NewCleftCmd, NewTranslocateCmd, NewSyncCmd, NewAxonCmd)
 var expectUsageErrors = clitest.UsageErrors(cliOutput)
 
-func TestMain(m *testing.M) { clitest.Main(m) }
+func TestMain(m *testing.M) {
+	// The mesh catalogue holds the owned projects of the Dendrite home: never the developer's.
+	home, err := os.MkdirTemp("", "dendrite-mesh-home-")
+	if err != nil {
+		panic(err)
+	}
+	_ = os.Setenv("DENDRITE_HOME", home)
+	clitest.Main(m)
+}

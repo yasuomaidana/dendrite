@@ -84,6 +84,9 @@ func TestLoadOwnedFailures(t *testing.T) {
 		{"not toml", write("bad.toml", "[[source]\n"), "bad.toml"},
 		{"duplicate source", write("dup.toml", "[[source]]\nid = \"a\"\n[[source]]\nid = \"a\"\n"), `source "a"`},
 		{"a directory", dir, "is a directory"},
+		{"source without an id", write("noid.toml", "[[source]]\nname = \"a\"\n"), "source without an id"},
+		{"library without a name", write("noname.toml", "[[library]]\nlanguage = \"go\"\n"), "library without a name"},
+		{"misspelled key", write("typo.toml", "[[library]]\nname = \"a\"\ncapabilites = [\"x\"]\n"), "capabilites"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -130,5 +133,76 @@ func TestAddSynapseMembersReportsAnUnreadableStore(t *testing.T) {
 	}
 	if err := NewRegistry().AddSynapseMembers(synapse.NewStore(filepath.Join(f, "sub"))); err == nil {
 		t.Error("a store under a file must be reported")
+	}
+}
+
+// brokenHome is a Dendrite home with the given files.
+func brokenHome(t *testing.T, files map[string]string) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("DENDRITE_HOME", home)
+	for name, body := range files {
+		p := filepath.Join(home, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestDefaultRegistrySaysWhatItCouldNotLoad(t *testing.T) {
+	tests := []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{"broken owned file", map[string]string{OwnedConfigFile: "[[source]\n"}, OwnedConfigFile},
+		{"broken synapse file", map[string]string{synapse.DirName + "/broken.toml": "[[member]\n"}, "synapses"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			brokenHome(t, tt.files)
+			reg := NewDefaultRegistry()
+			if err := reg.LoadErr(); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("LoadErr = %v, want it to name %q", err, tt.want)
+			}
+			if _, ok := reg.ResolveCapability("webgpu", ""); !ok {
+				t.Error("the catalogue must stay usable")
+			}
+		})
+	}
+	t.Run("nothing to report", func(t *testing.T) {
+		if err := ownedRegistry(t).LoadErr(); err != nil {
+			t.Errorf("LoadErr = %v, want none", err)
+		}
+	})
+}
+
+func TestABadSourceDoesNotLoseTheLibraries(t *testing.T) {
+	brokenHome(t, map[string]string{OwnedConfigFile: ownedConfigFixture + "\n[[source]]\nid = \"src-own-acme\"\n"})
+	reg := NewDefaultRegistry()
+	if reg.LoadErr() == nil {
+		t.Error("the repeated source must be reported")
+	}
+	if !reg.IsOwnedLibrary("PixelLib") {
+		t.Error("the libraries of the file must still be registered")
+	}
+}
+
+func TestWithoutAHomeNoFileOfTheCurrentDirectoryIsRead(t *testing.T) {
+	t.Setenv("DENDRITE_HOME", "")
+	t.Setenv("HOME", "")
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile(OwnedConfigFile, []byte(ownedConfigFixture), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reg := NewDefaultRegistry()
+	if reg.IsOwnedLibrary("PixelLib") {
+		t.Error("a file in the current directory must not be read")
+	}
+	if reg.LoadErr() == nil {
+		t.Error("the missing home must be reported")
 	}
 }

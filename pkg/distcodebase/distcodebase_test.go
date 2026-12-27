@@ -230,8 +230,8 @@ func TestInteropCoordinator_FullLifecycle(t *testing.T) {
 		t.Fatalf("failed to coordinate feature: %v", err)
 	}
 	checkCoordinated(t, coordinator, coord)
-	if _, err := coordinator.CompleteDependencyFeature(coord.ID); err != nil {
-		t.Fatalf("failed to complete dependency feature: %v", err)
+	if done, err := coordinator.CompleteDependencyFeature(coord.ID); err != nil || done.State != InteropDependencyCompleted {
+		t.Fatalf("complete dependency feature = %+v, %v; want state %s", done, err, InteropDependencyCompleted)
 	}
 	reconciled, err := coordinator.ReconcileProject(coord.ID)
 	if err != nil || reconciled.Status != "successfully_reconciled" || !strings.Contains(reconciled.PatchGenerated, "use pixellib::blend_modes_simd;") {

@@ -56,6 +56,25 @@ flowchart TD
 
 ### Pre-Configured Ecosystem Sources
 1. **Priority 1 (Own Repositories)**: none ship with Dendrite. They come from `$DENDRITE_HOME/distcodebase.toml` (`[[source]]` and `[[library]]` tables) and from the members of the user's synapses. The examples below use sample owned projects: `DocsEngine` (docs reflection), `GraphLib` (semantic DAGs) and `PixelLib` (SIMD imaging).
+   ```toml
+   # ~/.dendrite/distcodebase.toml
+   [[source]]
+   id = "src-own-acme"                      # required
+   name = "acme-repositories"
+   url = "https://github.com/acme"
+   languages = ["rust", "go"]
+
+   [[library]]
+   name = "PixelLib"                        # required
+   source_id = "src-own-acme"
+   repository_url = "https://github.com/acme/pixel-lib"
+   registry_package = "pixel-lib"
+   language = "rust"
+   description = "SIMD imaging"
+   capabilities = ["pixels", "imaging"]     # what `dendrite mesh resolve <capability>` searches
+   version = "0.3.0"
+   ```
+   The file is read on every use, so an edit needs no restart of the MCP server. A key or entry that is wrong is left out: `dendrite mesh` warns on standard error, and the `dendrite_dist_*` tools add a warning to their answer. A synapse member has no language or capabilities; list it here when a capability search should find it.
 2. **Priority 2 (Curated OSS)**:
    - `wgpu`: `https://github.com/gfx-rs/wgpu` (GPU abstraction, Vulkan, Metal, DX12, WebGPU).
    - `turso`: `https://github.com/tursodatabase/libsql` (Edge SQLite database).

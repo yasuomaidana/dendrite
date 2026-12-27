@@ -1,6 +1,7 @@
 package codetools_test
 
 import (
+	"Dendrite/pkg/distcodebase"
 	"Dendrite/pkg/mcpserver/catalog"
 	"Dendrite/pkg/mcpserver/codetools"
 	"Dendrite/pkg/mcpserver/mcptest"
@@ -958,6 +959,7 @@ func TestTools_DistCodebase(t *testing.T) {
 }
 
 func testTools_DistCodebaseStep1(t *testing.T) *Server {
+	t.Setenv("DENDRITE_HOME", t.TempDir())
 	srv := NewServer(ServerConfig{})
 	catalog.RegisterDefaultTools(srv, Dependencies{})
 	return srv
@@ -1040,7 +1042,55 @@ func TestDistCodebaseMCPTools(t *testing.T) {
 	testDistCodebaseMCPToolsStep9(t, callTool, err, coordID)
 }
 
+// A running server follows the owned projects of the Dendrite home, and says when they cannot be read.
+func TestDistToolsFollowTheOwnedProjects(t *testing.T) {
+	srv, ctx := testDistCodebaseMCPToolsStep1(t)
+	home := t.TempDir()
+	t.Setenv("DENDRITE_HOME", home)
+	call := testDistCodebaseMCPToolsStep2(t, srv, ctx)
+	answer := func(name string, args map[string]interface{}) string {
+		t.Helper()
+		res, err := call(name, args)
+		if err != nil || res.IsError {
+			t.Fatalf("%s: %+v, %v", name, res, err)
+		}
+		var b strings.Builder
+		for _, c := range res.Content {
+			b.WriteString(c.Text + "\n")
+		}
+		return b.String()
+	}
+	write := func(body string) {
+		if err := os.WriteFile(filepath.Join(home, distcodebase.OwnedConfigFile), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	coordinate := map[string]interface{}{"action": "coordinate", "requester_project": "App", "dependency_project": "PixelLib", "feature_requested": "f"}
+
+	if out := answer("dendrite_dist_interop", coordinate); !strings.Contains(out, `"dependency_is_owned": false`) {
+		t.Errorf("PixelLib is not owned yet:\n%s", out)
+	}
+	write("[[library]]\nname = \"PixelLib\"\ncapabilities = [\"imaging\"]\n")
+	if out := answer("dendrite_dist_sources", map[string]interface{}{"query": "imaging"}); !strings.Contains(out, "PixelLib") {
+		t.Errorf("a library added while the server runs is not found:\n%s", out)
+	}
+	if out := answer("dendrite_dist_interop", coordinate); !strings.Contains(out, `"dependency_is_owned": true`) {
+		t.Errorf("PixelLib is owned now:\n%s", out)
+	}
+	write("[[library]\n")
+	for name, args := range map[string]map[string]interface{}{
+		"dendrite_dist_sources":   {},
+		"dendrite_dist_decompose": {"project_name": "emu"},
+		"dendrite_dist_interop":   coordinate,
+	} {
+		if out := answer(name, args); !strings.Contains(out, "warning: ") || !strings.Contains(out, distcodebase.OwnedConfigFile) {
+			t.Errorf("%s does not say that the file is broken:\n%s", name, out)
+		}
+	}
+}
+
 func testDistCodebaseMCPToolsStep1(t *testing.T) (*Server, context.Context) {
+	t.Setenv("DENDRITE_HOME", t.TempDir())
 	srv := NewServer(ServerConfig{})
 	catalog.RegisterDefaultTools(srv, Dependencies{DevStatus: "../../DEV_STATUS.md"})
 	ctx := context.Background()

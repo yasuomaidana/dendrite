@@ -52,42 +52,62 @@ func TestParseChecklist_FormatsAndMilestones(t *testing.T) {
 	}
 }
 
-func TestImportChecklist_CreatesOncePerKeyWithStatesAndModules(t *testing.T) {
-	var mu sync.Mutex
-	var bodies []map[string]interface{}
-	var moduleLinks int
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		defer mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		switch {
-		case strings.Contains(r.URL.Path, "/modules/m") && strings.HasSuffix(r.URL.Path, "/issues/"):
-			moduleLinks++
-			_, _ = w.Write([]byte(`{}`))
-		case strings.HasSuffix(r.URL.Path, "/states/"):
-			_, _ = w.Write([]byte(`{"results": [
-				{"id": "st-todo", "name": "Todo", "group": "unstarted"},
-				{"id": "st-prog", "name": "In Progress", "group": "started"},
-				{"id": "st-verify", "name": "To Verify", "group": "started"},
-				{"id": "st-done", "name": "Done", "group": "completed"}]}`))
-		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/issues/"):
-			_, _ = w.Write([]byte(`{"results": [{"id": "old", "name": "[PROJ-101] Aligned Storage", "external_id": "PROJ-101", "external_source": "dendrite-checklist"}]}`))
-		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/issues/"):
-			var b map[string]interface{}
-			raw, _ := io.ReadAll(r.Body)
-			_ = json.Unmarshal(raw, &b)
-			bodies = append(bodies, b)
-			_, _ = w.Write([]byte(`{"id": "new"}`))
-		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/modules/"):
-			_, _ = w.Write([]byte(`{"results": [{"id": "m1", "name": "Milestone 1: Core"}]}`))
-		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/modules/"):
-			_, _ = w.Write([]byte(`{"id": "m2", "name": "Milestone 2: Extras"}`))
-		default:
-			http.NotFound(w, r)
+// checklistBoard is a Plane project that already holds PROJ-101 and Milestone 1. It records what an import sends.
+type checklistBoard struct {
+	*httptest.Server
+	mu          sync.Mutex
+	bodies      []map[string]interface{}
+	moduleLinks int
+}
+
+func newChecklistBoard(t *testing.T) *checklistBoard {
+	t.Helper()
+	b := &checklistBoard{}
+	const project = "/api/v1/workspaces/ws/projects/p"
+	reply := func(body string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(body))
 		}
-	}))
-	defer server.Close()
-	c, err := NewClient(Config{BaseURL: server.URL, WorkspaceSlug: "ws", ProjectID: "p", DirectToken: "k"}, server.Client())
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET "+project+"/states/{$}", reply(`{"results": [
+		{"id": "st-todo", "name": "Todo", "group": "unstarted"},
+		{"id": "st-prog", "name": "In Progress", "group": "started"},
+		{"id": "st-verify", "name": "To Verify", "group": "started"},
+		{"id": "st-done", "name": "Done", "group": "completed"}]}`))
+	mux.HandleFunc("GET "+project+"/issues/{$}", reply(`{"results": [{"id": "old", "name": "[PROJ-101] Aligned Storage", "external_id": "PROJ-101", "external_source": "dendrite-checklist"}]}`))
+	mux.HandleFunc("POST "+project+"/issues/{$}", b.createIssue)
+	mux.HandleFunc("GET "+project+"/modules/{$}", reply(`{"results": [{"id": "m1", "name": "Milestone 1: Core"}]}`))
+	mux.HandleFunc("POST "+project+"/modules/{$}", reply(`{"id": "m2", "name": "Milestone 2: Extras"}`))
+	mux.HandleFunc("POST /api/workspaces/ws/projects/p/modules/{module}/issues/{$}", b.linkModule)
+	b.Server = httptest.NewServer(mux)
+	t.Cleanup(b.Close)
+	return b
+}
+
+func (b *checklistBoard) createIssue(w http.ResponseWriter, r *http.Request) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var body map[string]interface{}
+	raw, _ := io.ReadAll(r.Body)
+	_ = json.Unmarshal(raw, &body)
+	b.bodies = append(b.bodies, body)
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte(`{"id": "new"}`))
+}
+
+func (b *checklistBoard) linkModule(w http.ResponseWriter, _ *http.Request) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.moduleLinks++
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte(`{}`))
+}
+
+func TestImportChecklist_CreatesOncePerKeyWithStatesAndModules(t *testing.T) {
+	board := newChecklistBoard(t)
+	c, err := NewClient(Config{BaseURL: board.URL, WorkspaceSlug: "ws", ProjectID: "p", DirectToken: "k"}, board.Client())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,9 +116,14 @@ func TestImportChecklist_CreatesOncePerKeyWithStatesAndModules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Created != 3 || rep.Existing != 1 || rep.Modules != 1 || moduleLinks != 3 {
-		t.Fatalf("report = %+v, module links %d; want 3 created, 1 existing, 1 new module, 3 links", rep, moduleLinks)
+	if rep.Created != 3 || rep.Existing != 1 || rep.Modules != 1 || board.moduleLinks != 3 {
+		t.Fatalf("report = %+v, module links %d; want 3 created, 1 existing, 1 new module, 3 links", rep, board.moduleLinks)
 	}
+	checkCreatedIssues(t, board.bodies)
+}
+
+func checkCreatedIssues(t *testing.T, bodies []map[string]interface{}) {
+	t.Helper()
 	if bodies[0]["name"] != "[9.2.1] DAG solver for pool (`embedag-core`)" || bodies[0]["state"] != "st-todo" {
 		t.Errorf("first created issue = %v", bodies[0])
 	}

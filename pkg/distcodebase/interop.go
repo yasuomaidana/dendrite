@@ -44,6 +44,13 @@ func NewInteropCoordinator(registry *Registry) *InteropCoordinator {
 	}
 }
 
+// UseRegistry replaces the registry that says which projects are owned; the coordinations stay.
+func (c *InteropCoordinator) UseRegistry(registry *Registry) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.registry = registry
+}
+
 // CoordinateFeature handles a feature gap in an owned dependency, generating unblocking fallbacks.
 func (c *InteropCoordinator) CoordinateFeature(req InteropRequest) (*InteropCoordination, error) {
 	if strings.TrimSpace(req.RequesterProject) == "" || strings.TrimSpace(req.DependencyProject) == "" {

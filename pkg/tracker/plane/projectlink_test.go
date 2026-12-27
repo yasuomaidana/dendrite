@@ -88,10 +88,10 @@ func TestNewClientFromEnv_UsesRepoLink(t *testing.T) {
 
 func TestSuggestIdentifier(t *testing.T) {
 	cases := map[string]string{
-		"embedag":                          "EMBEDAG",
-		"dendrite-core-rs":                 "DENDRITECO",
-		"introduction-to-machine-learning": "INTRODUCTI",
-		"typed_json_path":                  "TYPEDJSONP",
+		"embedag":                         "EMBEDAG",
+		"dendrite-core-rs":                "DENDRITECO",
+		"long-hyphenated-repository-name": "LONGHYPHEN",
+		"typed_json_path":                 "TYPEDJSONP",
 	}
 	for in, want := range cases {
 		if got := SuggestIdentifier(in); got != want {

@@ -2,6 +2,8 @@ package distcodebase
 
 import (
 	"Dendrite/pkg/synapse"
+	"errors"
+	"fmt"
 	"sort"
 	"strings"
 	"sync"
@@ -13,6 +15,7 @@ type Registry struct {
 	mu        sync.RWMutex
 	sources   map[string]CodebaseSource
 	libraries map[string]LibraryEntry
+	loadErr   error
 }
 
 // NewRegistry initializes an empty distributed codebase registry.
@@ -24,16 +27,32 @@ func NewRegistry() *Registry {
 }
 
 // NewDefaultRegistry creates a registry with the curated open-source catalogue, plus the user's own projects:
-// those listed in OwnedConfigPath() and the members of their synapses. Dendrite ships no owned project. A
-// configuration that cannot be read leaves the catalogue as it is; LoadOwned reports why.
+// those listed in OwnedConfigPath() and the members of their synapses. Dendrite ships no owned project. What
+// cannot be read is left out, and LoadErr says what and why.
 func NewDefaultRegistry() *Registry {
 	r := NewRegistry()
 	r.initDefaults()
-	_ = r.LoadOwned(OwnedConfigPath())
-	if st, err := synapse.DefaultStore(); err == nil {
-		_ = r.AddSynapseMembers(st)
-	}
+	r.loadErr = r.loadUserProjects()
 	return r
+}
+
+// LoadErr says which of the user's own projects NewDefaultRegistry could not load, nil when it loaded them all.
+func (r *Registry) LoadErr() error { return r.loadErr }
+
+func (r *Registry) loadUserProjects() error {
+	path, err := OwnedConfigPath()
+	if err != nil {
+		return err
+	}
+	st, err := synapse.DefaultStore()
+	if err != nil {
+		return err
+	}
+	owned := r.LoadOwned(path)
+	if err := r.AddSynapseMembers(st); err != nil {
+		return errors.Join(owned, fmt.Errorf("synapses in %s: %w", st.Dir(), err))
+	}
+	return owned
 }
 
 func (r *Registry) initDefaults() {

@@ -1,6 +1,6 @@
 # Penpot ↔ Code ↔ Plane: readiness audit and triad specification (2026-11)
 
-> Ticket DEN-832 (spec) · implementation DEN-835 (service readiness), DEN-836 (triad glue), DMCP-2 (mcp-hub Penpot upstream), after DEN-433 (HTTP transport) and DEN-434 (symbol hashes). Penpot governs UI/UX design tokens, web components and storefront vector assets; the first consumer is the UI library of the use-case project, tracked in that project's own Plane project.
+> Ticket DEN-832 (spec) · implementation DEN-835 (service readiness), DEN-836 (triad glue), DMCP-2 (mcp-hub Penpot upstream), after DEN-433 (HTTP transport) and DEN-434 (symbol hashes). Penpot governs UI/UX design tokens, web components and vector assets; the first consumer is the UI library of the use-case project, tracked in that project's own Plane project.
 
 ## Readiness audit (2026-11-03)
 

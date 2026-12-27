@@ -63,7 +63,7 @@ Ground truth that shaped the order: the use-case project was a single Svelte 5 +
 | 2 | DEN-426 (S3) | real the former pure-Rust runner, kill spike mock | DEN-425 | 0-token local checks for high-churn loops |
 | 3 | DEN-427 (S4) | Engram + frozen snapshot | DEN-426 | soak clock starts; use-case co-dev traces count |
 | 4 | **DEN-833** | meiosis v1 + pool lockstep linking (Bun workspaces; split out of S13) | DEN-427 | the use-case project can split its app into workspace packages |
-| 5 | **DEN-834** | pool polyglot: Rust crate ↔ TS packages + `--audit-library-reuse` | DEN-833 | print-layout Rust module scaffold (WASM/NAPI under Bun) |
+| 5 | **DEN-834** | pool polyglot: Rust crate ↔ TS packages + `--audit-library-reuse` | DEN-833 | scaffold of a Rust module used from TypeScript (WASM/NAPI under Bun) |
 | 6 | DEN-429 (S6) | tools.toml + Level-2 rules | DEN-834 | governed harness for the use-case project's agents |
 | 7 | DEN-430 (S7) | EGM pipeline wiring | DEN-429 | spec'd + drift-gated UI feature work |
 | 8 | DEN-431 (S8) | routing, tier tags, vesicle ledger | DEN-430 | cheap-model routing for UI churn |

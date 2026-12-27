@@ -22,7 +22,6 @@ func NewMeshCmd() *cobra.Command {
 		"dendrite mesh decompose my-emulator ./spec.md\n" +
 		"dendrite mesh spawn auth-svc ../auth-svc go --satellite --no-plane"
 
-	reg := distcodebase.NewDefaultRegistry()
 	cmd.AddCommand(
 		&cobra.Command{
 			Use:     "sources",
@@ -30,7 +29,7 @@ func NewMeshCmd() *cobra.Command {
 			Short:   "List codebase sources and registered libraries",
 			Args:    cli.NoArgs,
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return runMeshSources(reg, cmd.OutOrStdout())
+				return runMeshSources(loadRegistry(cmd), cmd.OutOrStdout())
 			},
 		},
 		&cobra.Command{
@@ -42,7 +41,7 @@ func NewMeshCmd() *cobra.Command {
 				if len(args) > 1 {
 					lang = args[1]
 				}
-				return runMeshResolve(reg, args[0], lang, cmd.OutOrStdout())
+				return runMeshResolve(loadRegistry(cmd), args[0], lang, cmd.OutOrStdout())
 			},
 		},
 		&cobra.Command{
@@ -54,13 +53,23 @@ func NewMeshCmd() *cobra.Command {
 				if len(args) > 1 {
 					target = args[1]
 				}
-				return runMeshDecompose(reg, args[0], target, cmd.OutOrStdout())
+				return runMeshDecompose(loadRegistry(cmd), args[0], target, cmd.OutOrStdout())
 			},
 		},
-		newMeshInteropCmd(reg),
+		newMeshInteropCmd(),
 		newMeshSpawnCmd(),
 	)
 	return cmd
+}
+
+// loadRegistry reads the catalogue with the user's own projects, and warns about those it could not read. It
+// runs inside a command, because every dendrite command builds this command tree.
+func loadRegistry(cmd *cobra.Command) *distcodebase.Registry {
+	reg := distcodebase.NewDefaultRegistry()
+	if err := reg.LoadErr(); err != nil {
+		fmt.Fprintf(cmd.ErrOrStderr(), "[!] Some of your own projects are left out: %v\n", err)
+	}
+	return reg
 }
 
 func runMeshSources(reg *distcodebase.Registry, out io.Writer) error {
@@ -135,15 +144,16 @@ func runMeshDecompose(reg *distcodebase.Registry, project, target string, out io
 
 // newMeshInteropCmd builds the cross-project feature coordination subtree.
 // Coordinations live in memory, so complete and reconcile only see ones made in the same process.
-func newMeshInteropCmd(reg *distcodebase.Registry) *cobra.Command {
+func newMeshInteropCmd() *cobra.Command {
 	cmd := cli.NewGroupCmd("interop", "Coordinate a feature an owned dependency is missing", "")
-	coord := distcodebase.NewInteropCoordinator(reg)
+	coord := distcodebase.NewInteropCoordinator(distcodebase.NewRegistry())
 	cmd.AddCommand(
 		&cobra.Command{
 			Use:   "coordinate <requester> <dependency> <feature>",
 			Short: "Open a coordination and emit an unblocking fallback marker",
 			Args:  cli.ExactArgs(3),
 			RunE: func(cmd *cobra.Command, args []string) error {
+				coord.UseRegistry(loadRegistry(cmd))
 				c, err := coord.CoordinateFeature(distcodebase.InteropRequest{
 					RequesterProject:  args[0],
 					DependencyProject: args[1],

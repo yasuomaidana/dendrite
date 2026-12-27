@@ -1,6 +1,7 @@
 package distcodebase
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -56,13 +57,16 @@ type ownedConfig struct {
 }
 
 // OwnedConfigPath is $DENDRITE_HOME/distcodebase.toml.
-func OwnedConfigPath() string {
-	home, _ := projectid.HomeDir()
-	return filepath.Join(home, OwnedConfigFile)
+func OwnedConfigPath() (string, error) {
+	home, err := projectid.HomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, OwnedConfigFile), nil
 }
 
 // LoadOwned registers the owned sources and libraries listed in the TOML file at path, all at Priority 1. A
-// missing file registers nothing.
+// missing file registers nothing. An entry or key that is wrong is reported and left out; the others stay.
 func (r *Registry) LoadOwned(path string) error {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -72,22 +76,59 @@ func (r *Registry) LoadOwned(path string) error {
 		return err
 	}
 	var cfg ownedConfig
-	if err := toml.Unmarshal(data, &cfg); err != nil {
+	problems := decodeOwned(data, &cfg)
+	var unknown *toml.StrictMissingError
+	if problems != nil && !errors.As(problems, &unknown) {
+		return fmt.Errorf("%s: %w", path, problems)
+	}
+	if err := errors.Join(problems, r.addOwnedSources(cfg), r.addOwnedLibraries(cfg)); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	now := time.Now()
+	return nil
+}
+
+// decodeOwned decodes data into cfg. The error for keys that ownedConfig does not have names them, and cfg
+// then holds everything else.
+func decodeOwned(data []byte, cfg *ownedConfig) error {
+	err := toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(cfg)
+	var unknown *toml.StrictMissingError
+	if !errors.As(err, &unknown) {
+		return err
+	}
+	var keys []string
+	for _, e := range unknown.Errors {
+		keys = append(keys, strings.Join(e.Key(), "."))
+	}
+	return fmt.Errorf("unknown key %s: %w", strings.Join(keys, ", "), err)
+}
+
+func (r *Registry) addOwnedSources(cfg ownedConfig) error {
+	var problems []error
 	for _, s := range cfg.Sources {
+		if strings.TrimSpace(s.ID) == "" {
+			problems = append(problems, fmt.Errorf("source without an id (name %q)", s.Name))
+			continue
+		}
 		if err := r.AddSource(CodebaseSource{ID: s.ID, Name: s.Name, Type: SourceTypeOwnRepo, Priority: 1, URL: s.URL,
-			Languages: s.Languages, Description: s.Description, CreatedAt: now}); err != nil {
-			return fmt.Errorf("%s: source %q: %w", path, s.ID, err)
+			Languages: s.Languages, Description: s.Description, CreatedAt: time.Now()}); err != nil {
+			problems = append(problems, fmt.Errorf("source %q: %w", s.ID, err))
 		}
 	}
+	return errors.Join(problems...)
+}
+
+func (r *Registry) addOwnedLibraries(cfg ownedConfig) error {
+	var problems []error
 	for _, l := range cfg.Libraries {
+		if strings.TrimSpace(l.Name) == "" {
+			problems = append(problems, fmt.Errorf("library without a name (repository_url %q)", l.RepositoryURL))
+			continue
+		}
 		_ = r.AddLibrary(LibraryEntry{Name: l.Name, SourceID: l.SourceID, RepositoryURL: l.RepositoryURL,
 			RegistryPackage: l.RegistryPackage, Language: l.Language, Description: l.Description, IsOwned: true,
 			Priority: 1, Capabilities: l.Capabilities, Version: l.Version})
 	}
-	return nil
+	return errors.Join(problems...)
 }
 
 // AddSynapseMembers registers every member of the synapses in store as an owned library (the user's own

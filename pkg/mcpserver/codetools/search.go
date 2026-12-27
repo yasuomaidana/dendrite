@@ -8,7 +8,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"sync"
 
 	. "Dendrite/pkg/mcpserver"
 )
@@ -121,13 +120,18 @@ func registerTestGenTools(s *Server, deps Dependencies) {
 	})
 }
 
-// distRegistry is built on first use, not at package load, so the user's owned-project configuration is read
-// from the Dendrite home in effect when a tool runs.
-var distRegistry = sync.OnceValue(distcodebase.NewDefaultRegistry)
+// distInterop keeps the coordinations for the life of the server. Each tool call reads the registry again, so
+// the owned projects follow the user's configuration while the server runs.
+var distInterop = distcodebase.NewInteropCoordinator(distcodebase.NewRegistry())
 
-var distInterop = sync.OnceValue(func() *distcodebase.InteropCoordinator {
-	return distcodebase.NewInteropCoordinator(distRegistry())
-})
+// distResult answers with v, and with a warning when some of the user's own projects could not be read.
+func distResult(reg *distcodebase.Registry, v interface{}) *CallToolResult {
+	res := TextResult(string(IndentJSON(v)))
+	if err := reg.LoadErr(); err != nil {
+		res.Content = append(res.Content, TextResult("warning: some of your own projects are left out: "+err.Error()).Content...)
+	}
+	return res
+}
 
 func registerDistCodebaseTools(s *Server, deps Dependencies) {
 	// 16. dendrite_dist_sources
@@ -200,16 +204,16 @@ func distSourcesHandler() ToolHandler {
 		langFilter, _ := args["language"].(string)
 		query, _ := args["query"].(string)
 
-		sources := distRegistry().ListSources()
-		libs := distRegistry().ListLibraries()
+		reg := distcodebase.NewDefaultRegistry()
+		sources := reg.ListSources()
+		libs := reg.ListLibraries()
 
 		if query != "" {
-			if matched, found := distRegistry().ResolveCapability(query, langFilter); found {
-				data := IndentJSON(map[string]interface{}{
+			if matched, found := reg.ResolveCapability(query, langFilter); found {
+				return distResult(reg, map[string]interface{}{
 					"query":    query,
 					"resolved": matched,
-				})
-				return TextResult(string(data)), nil
+				}), nil
 			}
 		}
 
@@ -230,8 +234,7 @@ func distSourcesHandler() ToolHandler {
 			"total_libraries": len(filteredLibs),
 			"libraries":       filteredLibs,
 		}
-		data := IndentJSON(res)
-		return TextResult(string(data)), nil
+		return distResult(reg, res), nil
 	}
 }
 
@@ -242,7 +245,8 @@ func distDecomposeHandler() ToolHandler {
 		target, _ := args["target_binary_or_spec"].(string)
 		lang, _ := args["language"].(string)
 		forced := true
-		plan, err := distcodebase.NewDecomposer(distRegistry()).DecomposeProject(distcodebase.DecomposeRequest{
+		reg := distcodebase.NewDefaultRegistry()
+		plan, err := distcodebase.NewDecomposer(reg).DecomposeProject(distcodebase.DecomposeRequest{
 			ProjectName:         pName,
 			TargetBinaryOrSpec:  target,
 			Language:            lang,
@@ -253,7 +257,7 @@ func distDecomposeHandler() ToolHandler {
 		if err != nil {
 			return nil, fmt.Errorf("decomposition failed: %w", err)
 		}
-		return TextResult(string(IndentJSON(plan))), nil
+		return distResult(reg, plan), nil
 	}
 }
 
@@ -269,7 +273,9 @@ func distInteropHandler() ToolHandler {
 			feature, _ := args["feature_requested"].(string)
 			fallback := BoolArgOr(args, "allow_fallback", true)
 
-			coord, err := distInterop().CoordinateFeature(distcodebase.InteropRequest{
+			reg := distcodebase.NewDefaultRegistry()
+			distInterop.UseRegistry(reg)
+			coord, err := distInterop.CoordinateFeature(distcodebase.InteropRequest{
 				RequesterProject:  reqProject,
 				DependencyProject: depProject,
 				FeatureRequested:  feature,
@@ -278,22 +284,21 @@ func distInteropHandler() ToolHandler {
 			if err != nil {
 				return nil, fmt.Errorf("interop coordination failed: %w", err)
 			}
-			prompt := distInterop().FormatLocalLLMPrompt(coord)
+			prompt := distInterop.FormatLocalLLMPrompt(coord)
 			res := map[string]interface{}{
 				"coordination":     coord,
 				"local_llm_prompt": prompt,
 			}
-			data := IndentJSON(res)
-			return TextResult(string(data)), nil
+			return distResult(reg, res), nil
 
 		case "complete":
-			return coordinationStep(args, "complete feature", distInterop().CompleteDependencyFeature)
+			return coordinationStep(args, "complete feature", distInterop.CompleteDependencyFeature)
 
 		case "reconcile":
-			return coordinationStep(args, "reconcile", distInterop().ReconcileProject)
+			return coordinationStep(args, "reconcile", distInterop.ReconcileProject)
 
 		case "list":
-			coords := distInterop().ListCoordinations()
+			coords := distInterop.ListCoordinations()
 			data := IndentJSON(coords)
 			return TextResult(string(data)), nil
 
