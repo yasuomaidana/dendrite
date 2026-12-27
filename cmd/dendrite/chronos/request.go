@@ -47,7 +47,7 @@ func newChronosRequestCmd() *cobra.Command {
 			"depends on the request and is blocked by it; with --relates-to it is only related, for an improvement that does\n" +
 			"not hold the ticket up.",
 		Args:    cli.ExactArgs(1),
-		Example: "dendrite chronos request oxipix --name \"Expose a batch resize API\" --desc \"docula needs ...\" --from DOC-12",
+		Example: "dendrite chronos request imagelib --name \"Expose a batch resize API\" --desc \"the app needs ...\" --from DOC-12",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			o.Target = args[0]
 			return planecli.PlaneRun(func(c *plane.Client) error {

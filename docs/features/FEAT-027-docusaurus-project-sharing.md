@@ -79,7 +79,7 @@ flowchart TD
    - Dedicated interactive `/share` React landing page:
      - Displays project metadata, version, active git commit SHA, and distribution tier.
      - Provides 1-click terminal commands to export standalone bundles or launch Docker containers.
-     - Catalogs distributed codebase federation links (Docula, semdag, Oxipix, Nayapima ERP, Plane v2).
+     - Catalogs distributed codebase federation links (owned projects from `distcodebase.toml` and the synapses, curated libraries, Plane v2).
    - Cryptographic `sharing-manifest.json`:
      - Records SHA-256 hashes for every exported document to guarantee content integrity.
      - Captures git commit provenance, branch name, generation timestamp, and dependency links.

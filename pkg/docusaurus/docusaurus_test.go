@@ -12,57 +12,38 @@ import (
 	"Dendrite/pkg/testkit"
 )
 
-func TestSiteConfigBuilder(t *testing.T) {
-	t.Run("DefaultBuilderSuccess", func(t *testing.T) {
-		cfg, err := NewSiteConfigBuilder().Build()
-		if err != nil {
-			t.Fatalf("expected valid default config, got error: %v", err)
-		}
-		if cfg.Title != "Dendrite Documentation" {
-			t.Errorf("expected default title 'Dendrite Documentation', got %q", cfg.Title)
-		}
-		if cfg.Port != 3000 {
-			t.Errorf("expected default port 3000, got %d", cfg.Port)
-		}
-		if !cfg.EnableMermaid {
-			t.Errorf("expected mermaid enabled by default")
-		}
-	})
+func TestSiteConfigBuilderDefaults(t *testing.T) {
+	cfg, err := NewSiteConfigBuilder().Build()
+	if err != nil {
+		t.Fatalf("expected valid default config, got error: %v", err)
+	}
+	if cfg.Title != "Dendrite Documentation" || cfg.Port != 3000 || !cfg.EnableMermaid {
+		t.Errorf("defaults = title %q, port %d, mermaid %t; want Dendrite Documentation, 3000, true", cfg.Title, cfg.Port, cfg.EnableMermaid)
+	}
+}
 
-	t.Run("CustomBuilderValues", func(t *testing.T) {
-		cfg, err := NewSiteConfigBuilder().
-			WithTitle("Custom Portal").
-			WithTagline("Enterprise Knowledge Hub").
-			WithURL("https://example.com").
-			WithBaseURL("/").
-			WithProject("acme", "core-api").
-			WithGitRepo("https://github.com/acme/core-api").
-			WithMermaid(true).
-			WithPort(8080).
-			WithSharingTier(SharingTierInternal).
-			AddFederationPartner(FederationPartner{
-				ProjectName: "docula",
-				Repository:  "https://github.com/yasuomaidana/docula",
-			}).
-			Build()
+func TestSiteConfigBuilderCustomValues(t *testing.T) {
+	cfg, err := NewSiteConfigBuilder().
+		WithTitle("Custom Portal").
+		WithTagline("Enterprise Knowledge Hub").
+		WithURL("https://example.com").
+		WithBaseURL("/").
+		WithProject("acme", "core-api").
+		WithGitRepo("https://github.com/acme/core-api").
+		WithMermaid(true).
+		WithPort(8080).
+		WithSharingTier(SharingTierInternal).
+		AddFederationPartner(FederationPartner{ProjectName: "example-project", Repository: "https://example.com/example-project"}).
+		Build()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.Title != "Custom Portal" || cfg.BaseURL != "/" || cfg.GitRepo != "https://github.com/acme/core-api" || len(cfg.Federation) != 1 {
+		t.Errorf("custom config = %+v", cfg)
+	}
+}
 
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if cfg.Title != "Custom Portal" {
-			t.Errorf("expected custom title, got %q", cfg.Title)
-		}
-		if cfg.BaseURL != "/" {
-			t.Errorf("expected normalized baseURL '/', got %q", cfg.BaseURL)
-		}
-		if cfg.GitRepo != "https://github.com/acme/core-api" {
-			t.Errorf("expected GitRepo set, got %q", cfg.GitRepo)
-		}
-		if len(cfg.Federation) != 1 {
-			t.Errorf("expected 1 federation partner, got %d", len(cfg.Federation))
-		}
-	})
-
+func TestSiteConfigBuilderValidation(t *testing.T) {
 	validationTests := []struct {
 		name    string
 		builder *SiteConfigBuilder

@@ -9,8 +9,8 @@ import (
 
 // InteropRequest defines a cross-project feature dependency coordination.
 type InteropRequest struct {
-	RequesterProject  string `json:"requester_project"`  // e.g. "Docula"
-	DependencyProject string `json:"dependency_project"` // e.g. "Oxipix"
+	RequesterProject  string `json:"requester_project"`  // e.g. "DocsEngine"
+	DependencyProject string `json:"dependency_project"` // e.g. "PixelLib"
 	FeatureRequested  string `json:"feature_requested"`  // e.g. "blend_modes_simd"
 	AllowFallback     bool   `json:"allow_fallback"`     // Whether requester can continue with stub/interim impl
 	InterimFallback   string `json:"interim_fallback,omitempty"`

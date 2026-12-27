@@ -34,7 +34,7 @@ Versions are per package: Dendrite and each sidecar (`dendrite-plane`, `dendrite
 
 - **OxiLLaMa (DEN-933):** the engine (`pkg/inference/oxillama.go`, `EngineOxiLLaMa`), its triage engine, the gateway route and updater branch, the `oxillama` agent of the job dispatcher, the `oxillama run` fallback of commit synthesis, the installer probe and its models-directory layout (`~/.oxillama`). The Rust-toolchain check of the installer script no longer mentions it.
 - **The canned `spike serve` server (DEN-426):** `pkg/inference/oxillama_server.go` answered chat requests with fixed text (`synthesizeResponse`) instead of a model. It is deleted; Ctrl+C on `spike serve` now releases the session's hold, and the server stops after the idle grace or with `dendrite spike stop`.
-- **Built-in Tier-1 source references (DEN-889):** `pkg/query/reuse` shipped carla-sensor-rs, oxipix and docula (at their old `cool-japan` URLs) as default references. The registry now starts empty and holds only what the user registers with `AddRef`, and a corrupt `refs.json` is reported instead of overwritten with defaults. ADR-0002 (adopt carla-sensor-rs for kinematics) is deleted.
+- **Built-in Tier-1 source references (DEN-889):** `pkg/query/reuse` shipped three external repositories (at their old URLs) as default references. The registry now starts empty and holds only what the user registers with `AddRef`, and a corrupt `refs.json` is reported instead of overwritten with defaults. ADR-0002 (adopt carla-sensor-rs for kinematics) is deleted.
 
 ### Fixed
 

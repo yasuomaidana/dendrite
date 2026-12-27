@@ -103,13 +103,13 @@ const (
 // InteropCoordination tracks an interoperability dependency across owned projects.
 type InteropCoordination struct {
 	ID                  string       `json:"id"`
-	RequesterProject    string       `json:"requester_project"`   // e.g. "Docula"
-	DependencyProject   string       `json:"dependency_project"`  // e.g. "Oxipix"
+	RequesterProject    string       `json:"requester_project"`   // e.g. "DocsEngine"
+	DependencyProject   string       `json:"dependency_project"`  // e.g. "PixelLib"
 	FeatureRequested    string       `json:"feature_requested"`   // e.g. "blend_modes_simd"
 	DependencyIsOwned   bool         `json:"dependency_is_owned"` // Priority 1
 	State               InteropState `json:"state"`
 	InterimFallbackCode string       `json:"interim_fallback_code,omitempty"`
-	FallbackTODO        string       `json:"fallback_todo"` // e.g. "// TODO(interop:Oxipix): Replace with Oxipix native blend modes"
+	FallbackTODO        string       `json:"fallback_todo"` // e.g. "// TODO(interop:PixelLib): Replace with PixelLib native blend modes"
 	UnblocksWorkflow    bool         `json:"unblocks_workflow"`
 	CreatedAt           time.Time    `json:"created_at"`
 	UpdatedAt           time.Time    `json:"updated_at"`

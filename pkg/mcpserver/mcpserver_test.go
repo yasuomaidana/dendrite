@@ -464,8 +464,8 @@ func TestProbeReportsAHandlerThatReturnsNothing(t *testing.T) {
 func TestSynapsePeersTool_ListsPeersAndIsEmptyOutsideSynapses(t *testing.T) {
 	t.Setenv("DENDRITE_HOME", t.TempDir())
 	root := t.TempDir()
-	docula, doculaID := peersRepo(t, root, "docula")
-	oxipix, oxipixID := peersRepo(t, root, "oxipix")
+	app, appID := peersRepo(t, root, "app")
+	imagelib, imagelibID := peersRepo(t, root, "imagelib")
 	lone, _ := peersRepo(t, root, "lone")
 
 	st, err := synapse.DefaultStore()
@@ -473,8 +473,8 @@ func TestSynapsePeersTool_ListsPeersAndIsEmptyOutsideSynapses(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := st.Save(&synapse.Synapse{ID: "mesh", Name: "mesh", State: synapse.StateActive, Members: []synapse.Member{
-		{ProjectID: doculaID, Alias: "docula", Role: synapse.RoleConsumer, PathHint: docula, PlaneProject: "DOC"},
-		{ProjectID: oxipixID, Alias: "oxipix", Role: synapse.RoleProducer, PathHint: oxipix, PlaneProject: "OXI"},
+		{ProjectID: appID, Alias: "app", Role: synapse.RoleConsumer, PathHint: app, PlaneProject: "DOC"},
+		{ProjectID: imagelibID, Alias: "imagelib", Role: synapse.RoleProducer, PathHint: imagelib, PlaneProject: "IMG"},
 	}}); err != nil {
 		t.Fatal(err)
 	}
@@ -485,13 +485,13 @@ func TestSynapsePeersTool_ListsPeersAndIsEmptyOutsideSynapses(t *testing.T) {
 		return mustJSON(t, resp.Result)
 	}
 
-	got := call(filepath.Join(docula)) // from the repository root; a subdirectory resolves the same way
-	for _, want := range []string{`mesh`, `oxipix`, `producer`, `OXI`, `OK`} {
+	got := call(filepath.Join(app)) // from the repository root; a subdirectory resolves the same way
+	for _, want := range []string{`mesh`, `imagelib`, `producer`, `IMG`, `OK`} {
 		if !strings.Contains(got, want) {
-			t.Errorf("peers of docula lack %q: %s", want, got)
+			t.Errorf("peers of app lack %q: %s", want, got)
 		}
 	}
-	if strings.Contains(got, `\"alias\":\"docula\"`) {
+	if strings.Contains(got, `\"alias\":\"app\"`) {
 		t.Errorf("a project is not its own peer: %s", got)
 	}
 	if got := call(lone); !strings.Contains(got, `[]`) || strings.Contains(got, "isError\":true") {

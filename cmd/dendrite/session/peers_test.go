@@ -12,15 +12,15 @@ import (
 func TestPrintSynapsePeers_OneLinePerSynapseAndSilentOtherwise(t *testing.T) {
 	clitest.PlainOutput(t)
 	t.Setenv("DENDRITE_HOME", t.TempDir())
-	self, peer := filepath.Join(t.TempDir(), "docula"), filepath.Join(t.TempDir(), "oxipix")
+	self, peer := filepath.Join(t.TempDir(), "app"), filepath.Join(t.TempDir(), "imagelib")
 	for _, d := range []string{self, peer} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
 		clitest.MigrateGit(t, d, "init", "-q")
 	}
-	clitest.SaveRequestSynapse(t, "mesh", []clitest.ReqMember{{Alias: "doc", Dir: self, Plane: "DOC"}, {Alias: "oxipix", Dir: peer, Plane: "OXI"}})
-	clitest.SaveRequestSynapse(t, "other", []clitest.ReqMember{{Alias: "doc", Dir: self, Plane: "DOC"}, {Alias: "tax", Dir: peer, Plane: ""}})
+	clitest.SaveRequestSynapse(t, "mesh", []clitest.ReqMember{{Alias: "doc", Dir: self, Plane: "DOC"}, {Alias: "imagelib", Dir: peer, Plane: "IMG"}})
+	clitest.SaveRequestSynapse(t, "other", []clitest.ReqMember{{Alias: "doc", Dir: self, Plane: "DOC"}, {Alias: "billing", Dir: peer, Plane: ""}})
 
 	var out bytes.Buffer
 	printSynapsePeers(self, &out)
@@ -28,7 +28,7 @@ func TestPrintSynapsePeers_OneLinePerSynapseAndSilentOtherwise(t *testing.T) {
 	if len(lines) != 2 {
 		t.Fatalf("want one line per synapse, got:\n%s", out.String())
 	}
-	if !strings.Contains(lines[0], "synapse mesh: you are doc; peers oxipix(peer,OXI)") || !strings.Contains(lines[1], "synapse other: you are doc; peers tax(peer,?)") {
+	if !strings.Contains(lines[0], "synapse mesh: you are doc; peers imagelib(peer,IMG)") || !strings.Contains(lines[1], "synapse other: you are doc; peers billing(peer,?)") {
 		t.Errorf("unexpected lines:\n%s", out.String())
 	}
 

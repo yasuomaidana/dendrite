@@ -30,7 +30,7 @@ flowchart TD
     subgraph Priority1 ["Priority 1: User / Organization Repositories"]
         P1_1["yasuomaidana GitHub Repositories"]
         P1_2["Internal Private Git Servers"]
-        P1_3["Owned Workspaces: Docula, semdag, Oxipix"]
+        P1_3["Owned Workspaces: DocsEngine, GraphLib, PixelLib"]
     end
 
     subgraph Priority2 ["Priority 2: Curated High-Performance OSS"]
@@ -55,9 +55,7 @@ flowchart TD
 ```
 
 ### Pre-Configured Ecosystem Sources
-1. **Priority 1 (Own Repositories)**:
-   - `yasuomaidana-repositories`: `https://github.com/yasuomaidana`
-   - Owned projects: `Docula` (AST/Docs reflection), `semdag` (Semantic DAGs), `Oxipix` (SIMD imaging/pixels).
+1. **Priority 1 (Own Repositories)**: none ship with Dendrite. They come from `$DENDRITE_HOME/distcodebase.toml` (`[[source]]` and `[[library]]` tables) and from the members of the user's synapses. The examples below use sample owned projects: `DocsEngine` (docs reflection), `GraphLib` (semantic DAGs) and `PixelLib` (SIMD imaging).
 2. **Priority 2 (Curated OSS)**:
    - `wgpu`: `https://github.com/gfx-rs/wgpu` (GPU abstraction, Vulkan, Metal, DX12, WebGPU).
    - `turso`: `https://github.com/tursodatabase/libsql` (Edge SQLite database).
@@ -82,12 +80,12 @@ flowchart TD
 - Automatically handles filesystem scaffolding (`Cargo.toml`, `go.mod`, `package.json`, `README.md`), Git initialization (`git init`), and Dendrite workspace registration (`pkg/workspace`).
 
 ### Scenario 3: Interoperability Coordinator (Local LLM Managed)
-- Coordinates multi-project dependencies across user-owned repositories (e.g. `Docula` depending on `semdag` and `Oxipix`).
-- **Feature Gap Delegation**: When `Docula` needs a feature not yet in `Oxipix`, the coordinator:
-  1. Detects `Oxipix` is owned (Priority 1) and dispatches a feature development ticket to `Oxipix`.
-  2. Generates interim fallback code in `Docula` tagged with `// TODO(interop:Oxipix): Replace with Oxipix::feature once implemented`.
-  3. Unblocks `Docula` development without stall (vital for 100% Rust translation or large-scale refactoring).
-  4. Once `Oxipix` implements and verifies the feature, triggers reconciliation to apply the native integration patch to `Docula`.
+- Coordinates multi-project dependencies across user-owned repositories (e.g. `DocsEngine` depending on `GraphLib` and `PixelLib`).
+- **Feature Gap Delegation**: When `DocsEngine` needs a feature not yet in `PixelLib`, the coordinator:
+  1. Detects `PixelLib` is owned (Priority 1) and dispatches a feature development ticket to `PixelLib`.
+  2. Generates interim fallback code in `DocsEngine` tagged with `// TODO(interop:PixelLib): Replace with PixelLib::feature once implemented`.
+  3. Unblocks `DocsEngine` development without stall (vital for 100% Rust translation or large-scale refactoring).
+  4. Once `PixelLib` implements and verifies the feature, triggers reconciliation to apply the native integration patch to `DocsEngine`.
   5. Local LLM governance uses zero-cost Apple Silicon Ollama (`qwen2.5-coder:14b`) to evaluate trade-offs and dispatch actions.
 
 ### Scenario 4: Generative Satellite Projects & Plane Project Lifecycle
@@ -135,7 +133,7 @@ flowchart TD
 
 1. **Priority-Tiered Source & Registry Manager (Panel 1)**:
    - **Visual Kanban & Priority Columns**:
-     - Column 1: **Priority 1 (Own Repositories)** (e.g. `yasuomaidana-repositories`, `Docula`, `semdag`, `Oxipix`).
+     - Column 1: **Priority 1 (Own Repositories)** (e.g. `acme-repositories`, `DocsEngine`, `GraphLib`, `PixelLib`).
      - Column 2: **Priority 2 (Curated High-Performance OSS)** (e.g. `wgpu`, `turso`, `diesel`, `diesel-cte-ext`).
      - Column 3: **Priority 3 (Public Registries)** (e.g. `crates.io`, `npm`, `maven-central`, `pypi`, `go-proxy`).
    - **Drag-and-Drop Reordering**: Allows re-ranking priority tiers visually with real-time atomic updates to local configuration.
@@ -154,9 +152,9 @@ flowchart TD
    - Toggles: `ForcedModular` (default ON), `UserRequestedCustom` override, and architectural constraint rationale editor.
 
 4. **Local LLM Cross-Project Interoperability Coordinator (Panel 4)**:
-   - Visual dependency graph between user-owned projects (e.g. `Docula` depending on `semdag` and `Oxipix`).
+   - Visual dependency graph between user-owned projects (e.g. `DocsEngine` depending on `GraphLib` and `PixelLib`).
    - Real-time lifecycle badges: `[DISPATCHED]`, `[UNBLOCKED WITH FALLBACK]`, `[RECONCILED]`.
-   - Side-by-side code diff viewer showing the generated interim fallback `// TODO(interop:Oxipix)` and the final reconciled import patch.
+   - Side-by-side code diff viewer showing the generated interim fallback `// TODO(interop:PixelLib)` and the final reconciled import patch.
    - Local LLM prompt generator widget targeting local Ollama (`qwen2.5-coder:14b`).
 
 5. **Parallel & Satellite Project Spawner Wizard (Panel 5)**:
@@ -205,11 +203,11 @@ The testing development plan for the Priority-Tiered Source Resolution UI is int
    - Asserts that `diesel-cte-ext` renders with Priority 2 badge, capability list, and GitHub link in $< 100	ext{ms}$.
 3. **Journey 3: Modular Decomposition & Graph Visualization**:
    - Submits project decomposition for `"CarlaEngine"` with `ForcedModular: true`.
-   - Asserts SVG DAG renders 6 modules with exact color coding: 5 green `REUSE` nodes (`wgpu`, `turso`, `diesel-cte-ext`, `Oxipix`, `semdag`) and 1 orange `CUSTOM DEV` node (`api-gateway`).
+   - Asserts SVG DAG renders 6 modules with exact color coding: 5 green `REUSE` nodes (`wgpu`, `turso`, `diesel-cte-ext`, `PixelLib`, `GraphLib`) and 1 orange `CUSTOM DEV` node (`api-gateway`).
 4. **Journey 4: Cross-Project Interoperability Lifecycle**:
-   - Triggers coordination for `Docula` requesting `blend_modes_simd` from `Oxipix`.
-   - Asserts that the fallback code card appears in the UI displaying `// TODO(interop:Oxipix)`.
-   - Simulates feature completion in `Oxipix` and clicks `Reconcile`; asserts diff card changes to `use oxipix::blend_modes_simd;`.
+   - Triggers coordination for `DocsEngine` requesting `blend_modes_simd` from `PixelLib`.
+   - Asserts that the fallback code card appears in the UI displaying `// TODO(interop:PixelLib)`.
+   - Simulates feature completion in `PixelLib` and clicks `Reconcile`; asserts diff card changes to `use pixellib::blend_modes_simd;`.
 5. **Journey 5: Satellite Project & Plane v2 Provisioning**:
    - Fills out the Spawner wizard for `carla-sensor-rs` targeting `./projects/carla-sensor-rs` with Plane integration checked.
    - Asserts that project scaffolding succeeds, Git is initialized, and Plane v2 returns HTTP 201 with project identifier `CSEN`.

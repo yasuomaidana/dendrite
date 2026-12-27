@@ -1655,7 +1655,7 @@ func TestExecuteCommit_RevParseHeadFailure(t *testing.T) {
 func TestExtractTicketIDAndTitleAnyProjectIdentifier(t *testing.T) {
 	testkit.Table(t, map[string][2]string{
 		"[DEN-324] Fix resolver":       {"DEN-324", "Fix resolver"},
-		"[KAKEBO-12] Import ledger":    {"KAKEBO-12", "Import ledger"},
+		"[PROJ-12] Import ledger":      {"PROJ-12", "Import ledger"},
 		"DRAG-7 index tickets":         {"DRAG-7", "index tickets"},
 		"Support UTF-8 input":          {"", "Support UTF-8 input"},
 		"legacy name DEN-100 mention":  {"DEN-100", "legacy name  mention"},

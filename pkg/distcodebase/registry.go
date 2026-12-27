@@ -1,6 +1,7 @@
 package distcodebase
 
 import (
+	"Dendrite/pkg/synapse"
 	"sort"
 	"strings"
 	"sync"
@@ -22,71 +23,21 @@ func NewRegistry() *Registry {
 	}
 }
 
-// NewDefaultRegistry creates a registry pre-loaded with required ecosystem sources and libraries.
+// NewDefaultRegistry creates a registry with the curated open-source catalogue, plus the user's own projects:
+// those listed in OwnedConfigPath() and the members of their synapses. Dendrite ships no owned project. A
+// configuration that cannot be read leaves the catalogue as it is; LoadOwned reports why.
 func NewDefaultRegistry() *Registry {
 	r := NewRegistry()
 	r.initDefaults()
+	_ = r.LoadOwned(OwnedConfigPath())
+	if st, err := synapse.DefaultStore(); err == nil {
+		_ = r.AddSynapseMembers(st)
+	}
 	return r
 }
 
 func (r *Registry) initDefaults() {
 	now := time.Now()
-
-	// Priority 1: User's / Organization's Own Repositories (Highest Priority)
-	ownSource := CodebaseSource{
-		ID:          "src-own-yasuomaidana",
-		Name:        "yasuomaidana-repositories",
-		Type:        SourceTypeOwnRepo,
-		Priority:    1,
-		URL:         "https://github.com/yasuomaidana",
-		Languages:   []string{"rust", "go", "typescript", "python"},
-		Description: "User's primary repositories and internal tooling (Priority 1)",
-		CreatedAt:   now,
-	}
-	_ = r.AddSource(ownSource)
-
-	// User-owned projects & libraries
-	ownedLibs := []LibraryEntry{
-		{
-			Name:            "Docula",
-			SourceID:        ownSource.ID,
-			RepositoryURL:   "https://github.com/yasuomaidana/docula",
-			RegistryPackage: "docula",
-			Language:        "rust",
-			Description:     "Documentation reflection and AST translation engine",
-			IsOwned:         true,
-			Priority:        1,
-			Capabilities:    []string{"docs", "ast", "markdown", "rust-translation", "polyglot"},
-			Version:         "0.4.0",
-		},
-		{
-			Name:            "semdag",
-			SourceID:        ownSource.ID,
-			RepositoryURL:   "https://github.com/yasuomaidana/semdag",
-			RegistryPackage: "semdag",
-			Language:        "rust",
-			Description:     "Semantic directed acyclic graph and dependency engine",
-			IsOwned:         true,
-			Priority:        1,
-			Capabilities:    []string{"dag", "graph", "dependency-graph", "semantics", "ast-dag"},
-			Version:         "0.2.1",
-		},
-		{
-			Name:            "Oxipix",
-			SourceID:        ownSource.ID,
-			RepositoryURL:   "https://github.com/yasuomaidana/oxipix",
-			RegistryPackage: "oxipix",
-			Language:        "rust",
-			Description:     "High-performance SIMD pixel manipulation and image processing",
-			IsOwned:         true,
-			Priority:        1,
-			Capabilities:    []string{"graphics", "pixels", "imaging", "rendering", "simd", "raster"},
-			Version:         "0.3.5",
-		},
-	}
-	for _, lib := range ownedLibs {
-		_ = r.AddLibrary(lib)
-	}
 
 	// Priority 2: Curated & High-Performance Open Source Libraries
 	curatedSources := []struct {
@@ -357,44 +308,40 @@ func (r *Registry) ResolveCapability(capability string, lang string) (*LibraryEn
 		if langLower != "" && strings.ToLower(lib.Language) != langLower {
 			continue
 		}
-		exact := false
-		matched := false
-		for _, c := range lib.Capabilities {
-			cLower := strings.ToLower(c)
-			if cLower == capLower {
-				exact = true
-				matched = true
-				break
-			}
-			if strings.Contains(cLower, capLower) || strings.Contains(capLower, cLower) {
-				matched = true
-			}
-		}
-		if matched {
+		if matched, exact := matchCapability(lib.Capabilities, capLower); matched {
 			candidates = append(candidates, capabilityMatch{lib: lib, exact: exact})
 		}
 	}
-
 	if len(candidates) == 0 {
 		return nil, false
 	}
-
-	// Sort candidates:
-	// 1. Exact capability match first (e.g. "gpu-rendering" on wgpu vs "rendering" on oxipix)
-	// 2. Priority ascending (Priority 1 first)
-	// 3. Name ascending
-	sort.Slice(candidates, func(i, j int) bool {
-		if candidates[i].exact != candidates[j].exact {
-			return candidates[i].exact
-		}
-		if candidates[i].lib.Priority != candidates[j].lib.Priority {
-			return candidates[i].lib.Priority < candidates[j].lib.Priority
-		}
-		return candidates[i].lib.Name < candidates[j].lib.Name
-	})
-
+	sort.Slice(candidates, func(i, j int) bool { return betterMatch(candidates[i], candidates[j]) })
 	best := candidates[0].lib
 	return &best, true
+}
+
+// matchCapability reports whether one of caps matches capLower: exactly, or as a substring either way.
+func matchCapability(caps []string, capLower string) (matched, exact bool) {
+	for _, c := range caps {
+		cLower := strings.ToLower(c)
+		if cLower == capLower {
+			return true, true
+		}
+		matched = matched || strings.Contains(cLower, capLower) || strings.Contains(capLower, cLower)
+	}
+	return matched, false
+}
+
+// betterMatch orders candidates: an exact capability match first (e.g. "gpu-rendering" on wgpu before
+// "rendering" on an imaging library), then priority ascending (1 first), then name.
+func betterMatch(a, b capabilityMatch) bool {
+	if a.exact != b.exact {
+		return a.exact
+	}
+	if a.lib.Priority != b.lib.Priority {
+		return a.lib.Priority < b.lib.Priority
+	}
+	return a.lib.Name < b.lib.Name
 }
 
 // IsOwnedLibrary checks whether a given library name is owned by the user (Priority 1).

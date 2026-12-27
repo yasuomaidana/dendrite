@@ -6,7 +6,7 @@ sidebar_label: "dendrite_dist_interop"
 
 # dendrite_dist_interop
 
-Coordinate cross-project dependencies across owned repositories (e.g. Docula -> Oxipix), generate unblocking fallbacks and reconcile
+Coordinate cross-project dependencies across owned repositories (e.g. a docs engine that needs a feature from an imaging library), generate unblocking fallbacks and reconcile
 
 ## Input Schema
 
@@ -32,7 +32,7 @@ Coordinate cross-project dependencies across owned repositories (e.g. Docula -> 
       "type": "string"
     },
     "dependency_project": {
-      "description": "Project supplying capability (e.g. Oxipix)",
+      "description": "Project supplying capability (e.g. PixelLib)",
       "type": "string"
     },
     "feature_requested": {
@@ -40,7 +40,7 @@ Coordinate cross-project dependencies across owned repositories (e.g. Docula -> 
       "type": "string"
     },
     "requester_project": {
-      "description": "Project requesting capability (e.g. Docula)",
+      "description": "Project requesting capability (e.g. DocsEngine)",
       "type": "string"
     }
   },

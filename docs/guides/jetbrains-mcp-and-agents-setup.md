@@ -227,21 +227,21 @@ Scaffold independent repositories concurrently with language manifests and git i
 
 ---
 
-### Scenario 3: Cross-Project Interoperability Coordinator (Docula $\to$ Oxipix)
-When working on `Docula` which depends on user-owned `Oxipix` and `semdag`:
-1. Request a capability in `Oxipix` (e.g., `simd-blend-modes`).
-2. Generate an interim fallback in `Docula` tagged with `// TODO(interop:Oxipix): Replace with Oxipix::simd_blend once implemented`.
-3. Unblock `Docula` development immediately.
-4. Once `Oxipix` is updated, apply reconciliation patch.
+### Scenario 3: Cross-Project Interoperability Coordinator (DocsEngine $\to$ PixelLib)
+When working on `DocsEngine` which depends on user-owned `PixelLib` and `GraphLib`:
+1. Request a capability in `PixelLib` (e.g., `simd-blend-modes`).
+2. Generate an interim fallback in `DocsEngine` tagged with `// TODO(interop:PixelLib): Replace with PixelLib::simd_blend once implemented`.
+3. Unblock `DocsEngine` development immediately.
+4. Once `PixelLib` is updated, apply reconciliation patch.
 - **Prompt in JetBrains AI Chat**:
-  > *"Coordinate the SIMD blend feature between Docula and Oxipix using `dendrite_dist_interop`."*
+  > *"Coordinate the SIMD blend feature between DocsEngine and PixelLib using `dendrite_dist_interop`."*
 - **MCP Call Triggered**:
   ```json
   {
     "tool": "dendrite_dist_interop",
     "arguments": {
-      "source_project": "Docula",
-      "target_project": "Oxipix",
+      "source_project": "DocsEngine",
+      "target_project": "PixelLib",
       "feature": "simd-blend-modes",
       "action": "request"
     }

@@ -51,12 +51,12 @@ func TestMCPServersForARepositoryInNoSynapse(t *testing.T) {
 }
 
 func TestMCPServersAddOneScopedServerPerSynapse(t *testing.T) {
-	inSynapses(t, "dendrite-ecosystem", "kakebo")
+	inSynapses(t, "dendrite-ecosystem", "other-synapse")
 	got := mcpServersFor(t.TempDir())
-	if len(got) != 3 || got[1].name != "dendrite-synapse-dendrite-ecosystem" || got[2].name != "dendrite-synapse-kakebo" {
+	if len(got) != 3 || got[1].name != "dendrite-synapse-dendrite-ecosystem" || got[2].name != "dendrite-synapse-other-synapse" {
 		t.Fatalf("servers = %+v", got)
 	}
-	if want := []string{"inter", "serve", "--synapse", "kakebo"}; !reflect.DeepEqual(got[2].entry.Args, want) {
+	if want := []string{"inter", "serve", "--synapse", "other-synapse"}; !reflect.DeepEqual(got[2].entry.Args, want) {
 		t.Errorf("args = %v, want %v", got[2].entry.Args, want)
 	}
 }
