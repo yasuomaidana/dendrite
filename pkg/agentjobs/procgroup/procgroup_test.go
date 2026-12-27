@@ -126,6 +126,9 @@ func TestRunReportsCancelStartAndWriteFailures(t *testing.T) {
 	if err := Run(script(t, ctx, "sleep 60 &\nsleep 60\n"), &both, &both, 0); err == nil || time.Since(start) > 30*time.Second {
 		t.Errorf("a cancelled run must end at once as an error: %v after %s", err, time.Since(start))
 	}
+	if strings.Contains(both.String(), Incomplete) {
+		t.Errorf("a cancelled run whose whole group was killed must end with its output, not wait for the drain: %q", both.String())
+	}
 
 	missing := exec.CommandContext(context.Background(), filepath.Join(t.TempDir(), "missing"))
 	if err := Run(missing, &both, &both, 0); err == nil || ExitCode(err) != 1 {
