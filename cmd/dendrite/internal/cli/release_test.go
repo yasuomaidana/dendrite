@@ -16,8 +16,11 @@ echo "$*" >> "$GH_LOG"
 [ "$1 $2" != "release view" ] || [ "$3" = "$RELEASES" ]
 `
 
-// publish runs scripts/publish-release.sh and returns the gh calls it made, the notes and the output.
-func publish(t *testing.T, tag, existing, changelog string) (calls, notes, output string, err error) {
+// built are the files the workflow leaves in dist/, for one target.
+var built = []string{"dendrite_linux_amd64", "dendrite_linux_amd64.sha256"}
+
+// publish runs scripts/publish-release.sh with these files in dist/ and returns the gh calls it made, the notes and the output.
+func publish(t *testing.T, tag, existing, changelog string, files ...string) (calls, notes, output string, err error) {
 	t.Helper()
 	script, absErr := filepath.Abs("../../../../scripts/publish-release.sh")
 	if absErr != nil {
@@ -25,8 +28,9 @@ func publish(t *testing.T, tag, existing, changelog string) (calls, notes, outpu
 	}
 	dir := t.TempDir()
 	fsutiltest.WriteFile(t, dir, "CHANGELOG.md", changelog)
-	fsutiltest.WriteFile(t, dir, "dist/dendrite_linux_amd64", "binary")
-	fsutiltest.WriteFile(t, dir, "dist/dendrite_linux_amd64.sha256", "digest")
+	for _, name := range files {
+		fsutiltest.WriteFile(t, dir, "dist/"+name, "content")
+	}
 	fsutiltest.WriteFile(t, dir, "bin/gh", ghRecorder)
 	if err := os.Chmod(filepath.Join(dir, "bin", "gh"), 0o755); err != nil {
 		t.Fatal(err)
@@ -53,11 +57,11 @@ func TestPublishReleaseCreatesAMissingReleaseAndFillsAnExistingOne(t *testing.T)
 	cases := map[string]struct{ existing, want string }{
 		"missing": {"", "release view v1.2.3\nrelease create v1.2.3 " + files + " --title Dendrite v1.2.3 --notes-file notes.md\n"},
 		"existing": {"v1.2.3", "release view v1.2.3\nrelease upload v1.2.3 " + files + " --clobber\n" +
-			"release edit v1.2.3 --title Dendrite v1.2.3 --notes-file notes.md\n"},
+			"release edit v1.2.3 --draft=false --prerelease=false --title Dendrite v1.2.3 --notes-file notes.md\n"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			calls, notes, out, err := publish(t, "v1.2.3", c.existing, sampleChangelog)
+			calls, notes, out, err := publish(t, "v1.2.3", c.existing, sampleChangelog, built...)
 			if err != nil {
 				t.Fatalf("%v\n%s", err, out)
 			}
@@ -71,10 +75,22 @@ func TestPublishReleaseCreatesAMissingReleaseAndFillsAnExistingOne(t *testing.T)
 	}
 }
 
-func TestPublishReleaseStopsWithoutAChangelogSection(t *testing.T) {
-	calls, _, out, err := publish(t, "v9.9.9", "", sampleChangelog)
-	if err == nil || calls != "" || !strings.Contains(out, "no [9.9.9] section") {
-		t.Fatalf("err=%v calls=%q output=%q", err, calls, out)
+func TestPublishReleaseStopsBeforeItCallsGitHub(t *testing.T) {
+	cases := map[string]struct {
+		tag   string
+		files []string
+		want  string
+	}{
+		"no changelog section": {"v9.9.9", built, "no [9.9.9] section"},
+		"nothing was built":    {"v1.2.3", nil, "dist/ has no files"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			calls, _, out, err := publish(t, c.tag, c.tag, sampleChangelog, c.files...)
+			if err == nil || calls != "" || !strings.Contains(out, c.want) {
+				t.Fatalf("err=%v calls=%q output=%q", err, calls, out)
+			}
+		})
 	}
 }
 
@@ -83,7 +99,7 @@ func TestTheChangelogDescribesThisVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, out, err := publish(t, "v"+Version, "", string(changelog)); err != nil {
+	if _, _, out, err := publish(t, "v"+Version, "", string(changelog), built...); err != nil {
 		t.Fatalf("the Release workflow would refuse v%s: %v\n%s", Version, err, out)
 	}
 }
