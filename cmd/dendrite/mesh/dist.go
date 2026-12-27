@@ -32,30 +32,10 @@ func NewMeshCmd() *cobra.Command {
 				return runMeshSources(loadRegistry(cmd), cmd.OutOrStdout())
 			},
 		},
-		&cobra.Command{
-			Use:   "resolve <capability> [language]",
-			Short: "Find the highest-priority library that provides a capability",
-			Args:  cli.RangeArgs(1, 2),
-			RunE: func(cmd *cobra.Command, args []string) error {
-				lang := ""
-				if len(args) > 1 {
-					lang = args[1]
-				}
-				return runMeshResolve(loadRegistry(cmd), args[0], lang, cmd.OutOrStdout())
-			},
-		},
-		&cobra.Command{
-			Use:   "decompose <project> [target-spec]",
-			Short: "Plan a forced modular decomposition into reused libraries, custom modules and satellites",
-			Args:  cli.RangeArgs(1, 2),
-			RunE: func(cmd *cobra.Command, args []string) error {
-				target := ""
-				if len(args) > 1 {
-					target = args[1]
-				}
-				return runMeshDecompose(loadRegistry(cmd), args[0], target, cmd.OutOrStdout())
-			},
-		},
+		catalogueCmd("resolve <capability> [language]",
+			"Find the highest-priority library that provides a capability", runMeshResolve),
+		catalogueCmd("decompose <project> [target-spec]",
+			"Plan a forced modular decomposition into reused libraries, custom modules and satellites", runMeshDecompose),
 		newMeshInteropCmd(),
 		newMeshSpawnCmd(),
 	)
@@ -70,6 +50,22 @@ func loadRegistry(cmd *cobra.Command) *distcodebase.Registry {
 		fmt.Fprintf(cmd.ErrOrStderr(), "[!] Some of your own projects are left out: %v\n", err)
 	}
 	return reg
+}
+
+// catalogueCmd is a command over the catalogue with one argument and an optional second one.
+func catalogueCmd(use, short string, run func(reg *distcodebase.Registry, first, second string, out io.Writer) error) *cobra.Command {
+	return &cobra.Command{
+		Use:   use,
+		Short: short,
+		Args:  cli.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			second := ""
+			if len(args) > 1 {
+				second = args[1]
+			}
+			return run(loadRegistry(cmd), args[0], second, cmd.OutOrStdout())
+		},
+	}
 }
 
 func runMeshSources(reg *distcodebase.Registry, out io.Writer) error {

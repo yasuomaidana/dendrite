@@ -1042,51 +1042,56 @@ func TestDistCodebaseMCPTools(t *testing.T) {
 	testDistCodebaseMCPToolsStep9(t, callTool, err, coordID)
 }
 
+// distHome is a server with a Dendrite home of its own, whose owned projects a test can change.
+type distHome struct {
+	home string
+	call func(name string, args map[string]interface{}) (*CallToolResult, error)
+}
+
+func newDistHome(t *testing.T) distHome {
+	srv, ctx := testDistCodebaseMCPToolsStep1(t)
+	return distHome{home: os.Getenv("DENDRITE_HOME"), call: testDistCodebaseMCPToolsStep2(t, srv, ctx)}
+}
+
+func (d distHome) write(t *testing.T, body string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(d.home, distcodebase.OwnedConfigFile), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// expect calls a tool and requires each of wants in its answer.
+func (d distHome) expect(t *testing.T, name string, args map[string]interface{}, wants ...string) {
+	t.Helper()
+	res, err := d.call(name, args)
+	if err != nil || res.IsError {
+		t.Fatalf("%s: %+v, %v", name, res, err)
+	}
+	var out strings.Builder
+	for _, c := range res.Content {
+		out.WriteString(c.Text + "\n")
+	}
+	for _, want := range wants {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("%s: no %q in\n%s", name, want, out.String())
+		}
+	}
+}
+
 // A running server follows the owned projects of the Dendrite home, and says when they cannot be read.
 func TestDistToolsFollowTheOwnedProjects(t *testing.T) {
-	srv, ctx := testDistCodebaseMCPToolsStep1(t)
-	home := t.TempDir()
-	t.Setenv("DENDRITE_HOME", home)
-	call := testDistCodebaseMCPToolsStep2(t, srv, ctx)
-	answer := func(name string, args map[string]interface{}) string {
-		t.Helper()
-		res, err := call(name, args)
-		if err != nil || res.IsError {
-			t.Fatalf("%s: %+v, %v", name, res, err)
-		}
-		var b strings.Builder
-		for _, c := range res.Content {
-			b.WriteString(c.Text + "\n")
-		}
-		return b.String()
-	}
-	write := func(body string) {
-		if err := os.WriteFile(filepath.Join(home, distcodebase.OwnedConfigFile), []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	d := newDistHome(t)
 	coordinate := map[string]interface{}{"action": "coordinate", "requester_project": "App", "dependency_project": "PixelLib", "feature_requested": "f"}
+	d.expect(t, "dendrite_dist_interop", coordinate, `"dependency_is_owned": false`)
 
-	if out := answer("dendrite_dist_interop", coordinate); !strings.Contains(out, `"dependency_is_owned": false`) {
-		t.Errorf("PixelLib is not owned yet:\n%s", out)
-	}
-	write("[[library]]\nname = \"PixelLib\"\ncapabilities = [\"imaging\"]\n")
-	if out := answer("dendrite_dist_sources", map[string]interface{}{"query": "imaging"}); !strings.Contains(out, "PixelLib") {
-		t.Errorf("a library added while the server runs is not found:\n%s", out)
-	}
-	if out := answer("dendrite_dist_interop", coordinate); !strings.Contains(out, `"dependency_is_owned": true`) {
-		t.Errorf("PixelLib is owned now:\n%s", out)
-	}
-	write("[[library]\n")
-	for name, args := range map[string]map[string]interface{}{
-		"dendrite_dist_sources":   {},
-		"dendrite_dist_decompose": {"project_name": "emu"},
-		"dendrite_dist_interop":   coordinate,
-	} {
-		if out := answer(name, args); !strings.Contains(out, "warning: ") || !strings.Contains(out, distcodebase.OwnedConfigFile) {
-			t.Errorf("%s does not say that the file is broken:\n%s", name, out)
-		}
-	}
+	d.write(t, "[[library]]\nname = \"PixelLib\"\ncapabilities = [\"imaging\"]\n")
+	d.expect(t, "dendrite_dist_sources", map[string]interface{}{"query": "imaging"}, "PixelLib")
+	d.expect(t, "dendrite_dist_interop", coordinate, `"dependency_is_owned": true`)
+
+	d.write(t, "[[library]\n")
+	d.expect(t, "dendrite_dist_sources", nil, "warning: ", distcodebase.OwnedConfigFile)
+	d.expect(t, "dendrite_dist_decompose", map[string]interface{}{"project_name": "emu"}, "warning: ", distcodebase.OwnedConfigFile)
+	d.expect(t, "dendrite_dist_interop", coordinate, "warning: ", distcodebase.OwnedConfigFile)
 }
 
 func testDistCodebaseMCPToolsStep1(t *testing.T) (*Server, context.Context) {
