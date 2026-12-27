@@ -36,6 +36,8 @@ type Set struct {
 	Languages   Languages   `toml:"languages"`
 	Git         Git         `toml:"git"`
 	Rea         Rea         `toml:"rea"`
+	Design      Design      `toml:"design"`
+	Penpot      Penpot      `toml:"penpot"`
 }
 
 // Loc limits the production lines of a file (tests, comments and blank lines do not count).
@@ -136,6 +138,12 @@ type Done struct {
 	HumanReviewLabels []string `toml:"human_review_labels"`
 }
 
+// Design says what a difference between the Penpot design a ticket links and the code does.
+type Design struct {
+	// DriftGate lets it block `dendrite chronos finish`; it is always reported on the ticket.
+	DriftGate bool `toml:"drift_gate"`
+}
+
 // Languages is the order in which Dendrite proposes languages for new code.
 type Languages struct {
 	Preference []string `toml:"preference"`
@@ -214,6 +222,7 @@ func (s Set) Validate() error {
 		check(len(s.Languages.Preference) > 0, "languages.preference needs at least one language"),
 		s.Git.validate(),
 		s.Rea.validate(),
+		s.Penpot.validate(),
 	}
 	for _, err := range rules {
 		if err != nil {

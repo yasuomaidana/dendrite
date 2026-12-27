@@ -3,11 +3,14 @@
 package testkit
 
 import (
+	"bufio"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // T is the part of *testing.T the helpers use.
@@ -36,6 +39,16 @@ func RegularFile(t T) string {
 	p := filepath.Join(t.TempDir(), "file")
 	WriteFile(t, p, "x", 0o644)
 	return p
+}
+
+// Tree writes files, by relative path, into a fresh temporary directory and returns it.
+func Tree(t T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, content := range files {
+		WriteFile(t, filepath.Join(dir, name), content, 0o644)
+	}
+	return dir
 }
 
 // listen is net.Listen; the tests replace it to reach the failure.
@@ -69,6 +82,26 @@ func GitInit(t T, dir, branch string) {
 	t.Helper()
 	Git(t, dir, "init", "-q")
 	Git(t, dir, "symbolic-ref", "HEAD", "refs/heads/"+branch)
+}
+
+// LockSQLite holds an exclusive lock on the sqlite database db from another process, creating the file when it is
+// missing, until release is called.
+func LockSQLite(t T, db string) (release func()) {
+	t.Helper()
+	cmd := exec.Command("sqlite3", db)
+	in, _ := cmd.StdinPipe()
+	out, _ := cmd.StdoutPipe()
+	Check(t, cmd.Start())
+	release = sync.OnceFunc(func() {
+		_ = in.Close()
+		_ = cmd.Wait()
+	})
+	_, _ = fmt.Fprintln(in, "BEGIN EXCLUSIVE; SELECT 'locked';")
+	if answer, _ := bufio.NewReader(out).ReadString('\n'); answer != "locked\n" {
+		release()
+		t.Fatalf("sqlite3 did not lock %s: %q", db, answer)
+	}
+	return release
 }
 
 // Check stops the test when err is not nil.

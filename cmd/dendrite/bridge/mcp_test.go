@@ -3,8 +3,13 @@ package bridge
 import (
 	"Dendrite/cmd/dendrite/internal/cli"
 	"Dendrite/cmd/dendrite/internal/clitest"
+	"Dendrite/pkg/mcpserver"
+	"Dendrite/pkg/mcpserver/upstreams"
+	"Dendrite/pkg/mcpserver/upstreams/upstreamtest"
+	"Dendrite/pkg/testkit"
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -33,6 +38,9 @@ func TestInter_Commands(t *testing.T) {
 		{[]string{"inter", "call"}, cli.ExitUsage},
 		{[]string{"inter", "tools", "--synapse", "missing"}, cli.ExitError},
 		{[]string{"inter", "serve", "--synapse=missing"}, cli.ExitError},
+		{[]string{"inter", "serve", "--synapse=x", "--upstream", "playwright"}, cli.ExitUsage},
+		{[]string{"inter", "serve", "--upstream", "selenium"}, cli.ExitUsage},
+		{[]string{"inter", "tools", "--profile", "huge"}, cli.ExitUsage},
 	}
 	for _, c := range cases {
 		if out, code := cliOutput(t, c.args...); code != c.code {
@@ -48,4 +56,42 @@ func TestInter_ServeEOF(t *testing.T) {
 	if err := clitest.RunWith(context.Background(), &buf, cmd, "inter", "serve"); err != nil {
 		t.Fatalf("serve on empty stdin: %v", err)
 	}
+}
+
+func TestInter_UpstreamsAreOffByDefaultAndTheirStatusIsVisible(t *testing.T) {
+	npx := upstreamtest.Install(t)
+	out, code := cliOutput(t, "inter", "call", upstreams.StatusTool)
+	testkit.Equal(t, "exit code", code, cli.ExitOK)
+	testkit.Contains(t, out, `\"official_penpot\": \"disabled\"`, `\"playwright\": \"disabled\"`)
+	testkit.Equal(t, "npx was started", npx.Started(), false)
+}
+
+func TestInter_AnUpstreamIsEnabledByFlagOrEnvironmentAndStoppedAfterwards(t *testing.T) {
+	for name, tc := range map[string]struct {
+		env  string
+		args []string
+	}{
+		"flag":        {"", []string{"inter", "tools", "--upstream", "playwright"}},
+		"environment": {" playwright,", []string{"inter", "tools"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			npx := upstreamtest.Install(t)
+			t.Setenv(upstreams.Env, tc.env)
+			out, code := cliOutput(t, tc.args...)
+			testkit.Equal(t, "exit code", code, cli.ExitOK)
+			testkit.Contains(t, out, "playwright_browser_navigate", "penpot_files", upstreams.StatusTool)
+			npx.CheckGone()
+		})
+	}
+}
+
+func TestInter_AnInterruptedCallDoesNotWaitForItsTool(t *testing.T) {
+	npx := upstreamtest.Install(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	err := interServer{upstreams: []string{"playwright"}}.connected(ctx, func(context.Context, *mcpserver.Server) error {
+		cancel()
+		select {}
+	})
+	testkit.Equal(t, "canceled", errors.Is(err, context.Canceled), true)
+	npx.CheckGone()
 }

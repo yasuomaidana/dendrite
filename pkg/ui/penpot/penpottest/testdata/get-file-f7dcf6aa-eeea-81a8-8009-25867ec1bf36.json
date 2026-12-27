@@ -1,0 +1,802 @@
+{
+ "hasMediaTrimmed": false,
+ "commentThreadSeqn": 0,
+ "name": "dendrite-scratch",
+ "revn": 16,
+ "modifiedAt": "2026-12-24T17:13:19.372240Z",
+ "vern": 0,
+ "id": "f7dcf6aa-eeea-81a8-8009-25867ec1bf36",
+ "isShared": false,
+ "version": 67,
+ "createdAt": "2026-12-24T17:11:47.718238Z",
+ "data": {
+  "colors": {
+   "e13ff434-1a73-4a58-9ad3-0631f5707c25": {
+    "id": "e13ff434-1a73-4a58-9ad3-0631f5707c25",
+    "name": "Accent",
+    "path": "Brand",
+    "color": "#FF6600",
+    "opacity": 1,
+    "modifiedAt": "2026-12-24T17:12:03.311Z"
+   }
+  },
+  "typographies": {
+   "782fa43a-d4f9-42f7-8ee5-6f67fdfc16ed": {
+    "lineHeight": "1.2",
+    "path": "Text",
+    "fontStyle": "normal",
+    "textTransform": "none",
+    "fontId": "sourcesanspro",
+    "fontSize": "14",
+    "fontWeight": "400",
+    "name": "Body",
+    "modifiedAt": "2026-12-24T17:12:03.338Z",
+    "fontVariantId": "regular",
+    "id": "782fa43a-d4f9-42f7-8ee5-6f67fdfc16ed",
+    "letterSpacing": "0",
+    "fontFamily": "sourcesanspro"
+   }
+  },
+  "pages": [
+   "f7dcf6aa-eeea-81a8-8009-25867ec1bf37"
+  ],
+  "components": {
+   "74586453-2757-49ab-9dc8-d5349f4a1d30": {
+    "path": "",
+    "mainInstanceId": "72969042-a33f-4fa6-8812-9d1168198c49",
+    "name": "Button",
+    "variantProperties": [
+     {
+      "name": "variant",
+      "value": "primary"
+     }
+    ],
+    "modifiedAt": "2026-12-24T17:12:03.391Z",
+    "mainInstancePage": "f7dcf6aa-eeea-81a8-8009-25867ec1bf37",
+    "id": "74586453-2757-49ab-9dc8-d5349f4a1d30",
+    "variantId": "f095ed27-5dcc-46b8-912d-650ba638cdc1"
+   },
+   "103d2a3e-6dca-46a6-a52a-cd6210455615": {
+    "path": "",
+    "mainInstanceId": "c949c5c8-3678-4f70-b9bc-0c49d03bbda6",
+    "name": "Button",
+    "variantProperties": [
+     {
+      "name": "variant",
+      "value": "ghost"
+     }
+    ],
+    "modifiedAt": "2026-12-24T17:12:03.391Z",
+    "mainInstancePage": "f7dcf6aa-eeea-81a8-8009-25867ec1bf37",
+    "id": "103d2a3e-6dca-46a6-a52a-cd6210455615",
+    "variantId": "f095ed27-5dcc-46b8-912d-650ba638cdc1"
+   }
+  },
+  "id": "f7dcf6aa-eeea-81a8-8009-25867ec1bf36",
+  "tokensLib": {
+   "brand": {
+    "color": {
+     "primary": {
+      "$value": "#3366FF",
+      "$type": "color",
+      "$description": "Main action"
+     },
+     "white": {
+      "$value": "#FFFFFF",
+      "$type": "color",
+      "$description": ""
+     },
+     "on-primary": {
+      "$value": "{color.white}",
+      "$type": "color",
+      "$description": ""
+     }
+    },
+    "radius": {
+     "md": {
+      "$value": "8",
+      "$type": "borderRadius",
+      "$description": ""
+     }
+    },
+    "space": {
+     "sm": {
+      "$value": "{radius.md} * 2",
+      "$type": "spacing",
+      "$description": ""
+     }
+    },
+    "font": {
+     "body": {
+      "$value": [
+       "Inter",
+       "Arial"
+      ],
+      "$type": "fontFamilies",
+      "$description": ""
+     },
+     "body2": {
+      "$value": [
+       "Inter",
+       "Arial"
+      ],
+      "$type": "fontFamilies",
+      "$description": ""
+     }
+    }
+   },
+   "theme/dark": {
+    "color": {
+     "primary": {
+      "$value": "#99BBFF",
+      "$type": "color",
+      "$description": ""
+     }
+    }
+   },
+   "$themes": [
+    {
+     "id": "",
+     "name": "light",
+     "group": "",
+     "description": "",
+     "isSource": false,
+     "selectedTokenSets": {
+      "brand": "enabled"
+     }
+    }
+   ],
+   "$metadata": {
+    "tokenSetOrder": [
+     "brand",
+     "theme/dark"
+    ],
+    "activeThemes": [
+     "/light"
+    ],
+    "activeSets": [
+     "brand"
+    ]
+   }
+  },
+  "options": {
+   "componentsV2": true,
+   "baseFontSize": "16px"
+  },
+  "pagesIndex": {
+   "f7dcf6aa-eeea-81a8-8009-25867ec1bf37": {
+    "objects": {
+     "00000000-0000-0000-0000-000000000000": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "Root Frame",
+      "type": "frame",
+      "x": 0,
+      "y": 0,
+      "width": 0.01,
+      "height": 0.01,
+      "rotation": 0,
+      "selrect": {
+       "x": 0,
+       "y": 0,
+       "width": 0.01,
+       "height": 0.01,
+       "x1": 0,
+       "y1": 0,
+       "x2": 0.01,
+       "y2": 0.01
+      },
+      "points": [
+       {
+        "x": 0.0,
+        "y": 0.0
+       },
+       {
+        "x": 0.01,
+        "y": 0.0
+       },
+       {
+        "x": 0.01,
+        "y": 0.01
+       },
+       {
+        "x": 0.0,
+        "y": 0.01
+       }
+      ],
+      "transform": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "transformInverse": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "parentId": "00000000-0000-0000-0000-000000000000",
+      "frameId": "00000000-0000-0000-0000-000000000000",
+      "flipX": null,
+      "flipY": null,
+      "hideFillOnExport": false,
+      "r2": 0,
+      "proportionLock": false,
+      "r3": 0,
+      "r1": 0,
+      "strokes": [],
+      "proportion": 1.0,
+      "r4": 0,
+      "fills": [
+       {
+        "fillColor": "#FFFFFF",
+        "fillOpacity": 1
+       }
+      ],
+      "shapes": [
+       "f095ed27-5dcc-46b8-912d-650ba638cdc1",
+       "c5c8660f-4d00-488f-ab9e-c8aa5b3f64bd"
+      ]
+     },
+     "1ff84493-baf9-4e99-89d2-ecc55e5b1bcf": {
+      "id": "1ff84493-baf9-4e99-89d2-ecc55e5b1bcf",
+      "name": "Button",
+      "type": "frame",
+      "x": 620,
+      "y": 120,
+      "width": 120,
+      "height": 40,
+      "rotation": 0,
+      "selrect": {
+       "x": 620,
+       "y": 120,
+       "width": 120,
+       "height": 40,
+       "x1": 620,
+       "y1": 120,
+       "x2": 740,
+       "y2": 160
+      },
+      "points": [
+       {
+        "x": 620,
+        "y": 120
+       },
+       {
+        "x": 740,
+        "y": 120
+       },
+       {
+        "x": 740,
+        "y": 160
+       },
+       {
+        "x": 620,
+        "y": 160
+       }
+      ],
+      "transform": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "transformInverse": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "parentId": "c5c8660f-4d00-488f-ab9e-c8aa5b3f64bd",
+      "frameId": "c5c8660f-4d00-488f-ab9e-c8aa5b3f64bd",
+      "flipX": null,
+      "flipY": null,
+      "r2": 0,
+      "componentRoot": true,
+      "shapeRef": "72969042-a33f-4fa6-8812-9d1168198c49",
+      "r3": 0,
+      "r1": 0,
+      "appliedTokens": {
+       "fill": "color.primary",
+       "p1": "space.sm"
+      },
+      "componentId": "74586453-2757-49ab-9dc8-d5349f4a1d30",
+      "strokes": [],
+      "r4": 0,
+      "fills": [
+       {
+        "fillColor": "#FFFFFF",
+        "fillOpacity": 1
+       }
+      ],
+      "componentFile": "f7dcf6aa-eeea-81a8-8009-25867ec1bf36",
+      "shapes": []
+     },
+     "848a3938-e66c-4db4-ae17-80080685048d": {
+      "id": "848a3938-e66c-4db4-ae17-80080685048d",
+      "name": "label",
+      "type": "text",
+      "x": 150,
+      "y": 130,
+      "width": 60,
+      "height": 16,
+      "rotation": 0,
+      "selrect": {
+       "x": 150,
+       "y": 130,
+       "width": 60,
+       "height": 16,
+       "x1": 150,
+       "y1": 130,
+       "x2": 210,
+       "y2": 146
+      },
+      "points": [
+       {
+        "x": 150,
+        "y": 130
+       },
+       {
+        "x": 210,
+        "y": 130
+       },
+       {
+        "x": 210,
+        "y": 146
+       },
+       {
+        "x": 150,
+        "y": 146
+       }
+      ],
+      "transform": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "transformInverse": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "parentId": "72969042-a33f-4fa6-8812-9d1168198c49",
+      "frameId": "72969042-a33f-4fa6-8812-9d1168198c49",
+      "flipX": null,
+      "flipY": null,
+      "content": {
+       "type": "root",
+       "children": [
+        {
+         "type": "paragraph-set",
+         "children": [
+          {
+           "type": "paragraph",
+           "children": [
+            {
+             "text": "Save",
+             "typographyRefId": "782fa43a-d4f9-42f7-8ee5-6f67fdfc16ed",
+             "typographyRefFile": "f7dcf6aa-eeea-81a8-8009-25867ec1bf36",
+             "fontSize": "14",
+             "fills": [
+              {
+               "fillColor": "#FF6600",
+               "fillOpacity": 1,
+               "fillColorRefId": "e13ff434-1a73-4a58-9ad3-0631f5707c25",
+               "fillColorRefFile": "f7dcf6aa-eeea-81a8-8009-25867ec1bf36"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "r2": 0,
+      "r3": 0,
+      "r1": 0,
+      "strokes": [],
+      "r4": 0,
+      "fills": []
+     },
+     "9178e14b-5f60-4be8-9f51-f4e645e795c9": {
+      "id": "9178e14b-5f60-4be8-9f51-f4e645e795c9",
+      "name": "icon",
+      "type": "rect",
+      "x": 130,
+      "y": 130,
+      "width": 16,
+      "height": 16,
+      "rotation": 0,
+      "selrect": {
+       "x": 130,
+       "y": 130,
+       "width": 16,
+       "height": 16,
+       "x1": 130,
+       "y1": 130,
+       "x2": 146,
+       "y2": 146
+      },
+      "points": [
+       {
+        "x": 130,
+        "y": 130
+       },
+       {
+        "x": 146,
+        "y": 130
+       },
+       {
+        "x": 146,
+        "y": 146
+       },
+       {
+        "x": 130,
+        "y": 146
+       }
+      ],
+      "transform": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "transformInverse": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "parentId": "72969042-a33f-4fa6-8812-9d1168198c49",
+      "frameId": "72969042-a33f-4fa6-8812-9d1168198c49",
+      "flipX": null,
+      "flipY": null,
+      "r2": 0,
+      "r3": 0,
+      "r1": 0,
+      "appliedTokens": {
+       "fill": "color.on-primary"
+      },
+      "strokes": [],
+      "r4": 0,
+      "fills": [
+       {
+        "fillColor": "#FFFFFF",
+        "fillOpacity": 1
+       }
+      ]
+     },
+     "f095ed27-5dcc-46b8-912d-650ba638cdc1": {
+      "id": "f095ed27-5dcc-46b8-912d-650ba638cdc1",
+      "name": "Button",
+      "type": "frame",
+      "x": 100,
+      "y": 100,
+      "width": 300,
+      "height": 200,
+      "rotation": 0,
+      "selrect": {
+       "x": 100,
+       "y": 100,
+       "width": 300,
+       "height": 200,
+       "x1": 100,
+       "y1": 100,
+       "x2": 400,
+       "y2": 300
+      },
+      "points": [
+       {
+        "x": 100,
+        "y": 100
+       },
+       {
+        "x": 400,
+        "y": 100
+       },
+       {
+        "x": 400,
+        "y": 300
+       },
+       {
+        "x": 100,
+        "y": 300
+       }
+      ],
+      "transform": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "transformInverse": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "parentId": "00000000-0000-0000-0000-000000000000",
+      "frameId": "00000000-0000-0000-0000-000000000000",
+      "flipX": null,
+      "flipY": null,
+      "isVariantContainer": true,
+      "r2": 0,
+      "r3": 0,
+      "r1": 0,
+      "strokes": [],
+      "r4": 0,
+      "fills": [
+       {
+        "fillColor": "#FFFFFF",
+        "fillOpacity": 1
+       }
+      ],
+      "shapes": [
+       "72969042-a33f-4fa6-8812-9d1168198c49",
+       "c949c5c8-3678-4f70-b9bc-0c49d03bbda6"
+      ]
+     },
+     "c5c8660f-4d00-488f-ab9e-c8aa5b3f64bd": {
+      "id": "c5c8660f-4d00-488f-ab9e-c8aa5b3f64bd",
+      "name": "Checkout",
+      "type": "frame",
+      "x": 600,
+      "y": 100,
+      "width": 400,
+      "height": 300,
+      "rotation": 0,
+      "selrect": {
+       "x": 600,
+       "y": 100,
+       "width": 400,
+       "height": 300,
+       "x1": 600,
+       "y1": 100,
+       "x2": 1000,
+       "y2": 400
+      },
+      "points": [
+       {
+        "x": 600,
+        "y": 100
+       },
+       {
+        "x": 1000,
+        "y": 100
+       },
+       {
+        "x": 1000,
+        "y": 400
+       },
+       {
+        "x": 600,
+        "y": 400
+       }
+      ],
+      "transform": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "transformInverse": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "parentId": "00000000-0000-0000-0000-000000000000",
+      "frameId": "00000000-0000-0000-0000-000000000000",
+      "flipX": null,
+      "flipY": null,
+      "r2": 0,
+      "r3": 0,
+      "r1": 0,
+      "strokes": [],
+      "r4": 0,
+      "fills": [
+       {
+        "fillColor": "#FFFFFF",
+        "fillOpacity": 1
+       }
+      ],
+      "shapes": [
+       "1ff84493-baf9-4e99-89d2-ecc55e5b1bcf"
+      ]
+     },
+     "c949c5c8-3678-4f70-b9bc-0c49d03bbda6": {
+      "id": "c949c5c8-3678-4f70-b9bc-0c49d03bbda6",
+      "name": "Button",
+      "type": "frame",
+      "x": 120,
+      "y": 200,
+      "width": 120,
+      "height": 40,
+      "rotation": 0,
+      "selrect": {
+       "x": 120,
+       "y": 200,
+       "width": 120,
+       "height": 40,
+       "x1": 120,
+       "y1": 200,
+       "x2": 240,
+       "y2": 240
+      },
+      "points": [
+       {
+        "x": 120,
+        "y": 200
+       },
+       {
+        "x": 240,
+        "y": 200
+       },
+       {
+        "x": 240,
+        "y": 240
+       },
+       {
+        "x": 120,
+        "y": 240
+       }
+      ],
+      "transform": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "transformInverse": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "parentId": "f095ed27-5dcc-46b8-912d-650ba638cdc1",
+      "frameId": "f095ed27-5dcc-46b8-912d-650ba638cdc1",
+      "flipX": null,
+      "flipY": null,
+      "variantName": "ghost",
+      "r2": 0,
+      "componentRoot": true,
+      "r3": 0,
+      "r1": 0,
+      "componentId": "103d2a3e-6dca-46a6-a52a-cd6210455615",
+      "strokes": [],
+      "mainInstance": true,
+      "r4": 0,
+      "fills": [
+       {
+        "fillColor": "#FFFFFF",
+        "fillOpacity": 1
+       }
+      ],
+      "variantId": "f095ed27-5dcc-46b8-912d-650ba638cdc1",
+      "componentFile": "f7dcf6aa-eeea-81a8-8009-25867ec1bf36",
+      "shapes": []
+     },
+     "72969042-a33f-4fa6-8812-9d1168198c49": {
+      "id": "72969042-a33f-4fa6-8812-9d1168198c49",
+      "name": "Button",
+      "type": "frame",
+      "x": 120,
+      "y": 120,
+      "width": 120,
+      "height": 40,
+      "rotation": 0,
+      "selrect": {
+       "x": 120,
+       "y": 120,
+       "width": 120,
+       "height": 40,
+       "x1": 120,
+       "y1": 120,
+       "x2": 240,
+       "y2": 160
+      },
+      "points": [
+       {
+        "x": 120,
+        "y": 120
+       },
+       {
+        "x": 240,
+        "y": 120
+       },
+       {
+        "x": 240,
+        "y": 160
+       },
+       {
+        "x": 120,
+        "y": 160
+       }
+      ],
+      "transform": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "transformInverse": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "parentId": "f095ed27-5dcc-46b8-912d-650ba638cdc1",
+      "frameId": "f095ed27-5dcc-46b8-912d-650ba638cdc1",
+      "flipX": null,
+      "flipY": null,
+      "variantName": "primary",
+      "r2": 8,
+      "componentRoot": true,
+      "r3": 8,
+      "r1": 8,
+      "appliedTokens": {
+       "fill": "color.primary",
+       "r1": "radius.md",
+       "r2": "radius.md",
+       "r3": "radius.md",
+       "r4": "radius.md"
+      },
+      "componentId": "74586453-2757-49ab-9dc8-d5349f4a1d30",
+      "strokes": [],
+      "mainInstance": true,
+      "r4": 8,
+      "fills": [
+       {
+        "fillColor": "#3366FF",
+        "fillOpacity": 1
+       }
+      ],
+      "variantId": "f095ed27-5dcc-46b8-912d-650ba638cdc1",
+      "componentFile": "f7dcf6aa-eeea-81a8-8009-25867ec1bf36",
+      "shapes": [
+       "9178e14b-5f60-4be8-9f51-f4e645e795c9",
+       "848a3938-e66c-4db4-ae17-80080685048d"
+      ]
+     }
+    },
+    "id": "f7dcf6aa-eeea-81a8-8009-25867ec1bf37",
+    "name": "Page 1"
+   }
+  }
+ }
+}

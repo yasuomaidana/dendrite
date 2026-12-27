@@ -6,10 +6,12 @@ import (
 	"Dendrite/pkg/mcpserver/mcptest"
 	"Dendrite/pkg/mcpserver/planetools"
 	"Dendrite/pkg/ollama"
+	"Dendrite/pkg/personalcontext/canvas"
 	"Dendrite/pkg/planesvc"
 	"Dendrite/pkg/planesvc/planetest"
 	"Dendrite/pkg/testkit"
 	"Dendrite/pkg/tracker/plane"
+	"Dendrite/pkg/ui/penpot/design"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -790,6 +792,17 @@ func testLifecycleToolsRunATicketFromClaimToHandoffStep5(t *testing.T, r *lifecy
 	}
 	if acs, _ := ctx["acceptance_criteria"].([]any); len(acs) != 1 || acs[0] != "[AC-1] tools listed" {
 		t.Errorf("context = %v", ctx)
+	}
+	if _, has := ctx["design"]; has {
+		t.Errorf("a ticket without a Penpot link has no design: %v", ctx)
+	}
+	t.Setenv("PENPOT_ACCESS_TOKEN", "")
+	if err := canvas.NewPenpotUIBridge(nil, "").LinkFrame("DEN-377", design.Link{URL: "http://penpot/1", FileID: "f"}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, err = r.call("dendrite_query_context", map[string]any{"ticket": "DEN-377"})
+	if got, _ := ctx["design"].(map[string]any); err != nil || got["links"] == nil || !strings.Contains(fmt.Sprint(got["note"]), "PENPOT_ACCESS_TOKEN is empty") {
+		t.Errorf("context with a design = %v, %v", ctx, err)
 	}
 }
 

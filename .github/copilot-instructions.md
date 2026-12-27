@@ -18,7 +18,7 @@ This project uses these toolchains; all tooling and dependency operations go thr
 
 ## 4. Technology Stack & Coding Standards
 - **Primary Stack**: GO
-- **Go Toolchain**: 1.25
+- **Go Toolchain**: 1.25.0
 - **Active Toolchains**: go
 - **Complexity Limits**: cyclomatic complexity <= 10 and cognitive complexity <= 15 per function, at most 500 production lines per file (`.github/dendrite/directives.toml`).
 

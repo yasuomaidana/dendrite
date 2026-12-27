@@ -95,11 +95,19 @@ func (s Scanner) Scan(ctx context.Context, path string) (Report, error) {
 		return Report{}, err
 	}
 	r.Path, r.ScannerVersion, r.Digest = abs, version, digest
-	return r, s.record(r)
+	e := Entry{
+		Path: r.Path, Skill: r.Skill, Digest: r.Digest,
+		Score: r.Score, Verdict: r.Verdict, ScannerVersion: r.ScannerVersion, LLM: s.LLM,
+	}
+	if approval, ok := shippedApproval(abs, e, r.Issues); ok {
+		r.Decision, r.Reason = DecisionShipped, approval.decision()
+		e.Decision, e.Reason, e.Accepted = r.Decision, r.Reason, r.Issues
+	}
+	return r, s.record(e)
 }
 
 // record writes the result to the ledger, when there is one.
-func (s Scanner) record(r Report) error {
+func (s Scanner) record(e Entry) error {
 	if s.Ledger == nil {
 		return nil
 	}
@@ -107,11 +115,8 @@ func (s Scanner) record(r Report) error {
 	if now == nil {
 		now = time.Now
 	}
-	_, err := s.Ledger.Record(Entry{
-		Time: now().UTC().Truncate(time.Second), Path: r.Path, Skill: r.Skill, Digest: r.Digest,
-		Score: r.Score, Verdict: r.Verdict, ScannerVersion: r.ScannerVersion, LLM: s.LLM,
-	})
-	if err != nil {
+	e.Time = now().UTC().Truncate(time.Second)
+	if _, err := s.Ledger.Record(e); err != nil {
 		return fmt.Errorf("recording the scan in the ledger: %w", err)
 	}
 	return nil

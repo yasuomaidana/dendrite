@@ -68,6 +68,26 @@ func (r *Retriever) Symbols(ctx context.Context, projectPath, name string, refs 
 	return toChunks(projectPath, nil, res.Hits), nil
 }
 
+// SymbolHash is one definition and the hash of its text. The hash changes with any edit, formatting included.
+type SymbolHash struct {
+	Path      string `json:"path"`
+	Symbol    string `json:"symbol"`
+	Kind      string `json:"kind"`
+	Hash      string `json:"hash"`
+	StartLine int    `json:"start_line"`
+	EndLine   int    `json:"end_line"`
+}
+
+// SymbolHashes lists every definition of the project with its hash, by path and line. Files of a language
+// without definitions of its own, such as Svelte, have none.
+func (r *Retriever) SymbolHashes(ctx context.Context, projectPath string) ([]SymbolHash, error) {
+	var res struct {
+		Hashes []SymbolHash `json:"hashes"`
+	}
+	err := r.callRoot(ctx, projectPath, "symbols.hashes", nil, &res)
+	return res.Hashes, err
+}
+
 // Grep runs regex search over indexable repository files.
 func (r *Retriever) Grep(ctx context.Context, projectPath, pattern string, paths []string, maxResults int) ([]GrepMatch, error) {
 	params := map[string]interface{}{"pattern": pattern}

@@ -8,7 +8,9 @@ import (
 	"Dendrite/pkg/pullrequest"
 	"Dendrite/pkg/quality/gate"
 	"Dendrite/pkg/rag"
+	"Dendrite/pkg/ticketlock/driftcheck"
 	"Dendrite/pkg/tracker"
+	"Dendrite/pkg/ui/penpot/drift"
 	"context"
 	"errors"
 	"fmt"
@@ -58,6 +60,11 @@ type FinishChecks struct {
 	// Propose opens the pull request of a branch that merges into a trunk agents never push, and returns its URL.
 	// Nil proposes nothing.
 	Propose func(ctx context.Context, r pullrequest.Request) (string, error)
+	// Drift compares the code in dir with the Penpot design the ticket links; nil when nothing is linked. A nil
+	// Drift compares nothing.
+	Drift func(ctx context.Context, dir, ticket string) *drift.Report
+	// DriftGate lets a difference block the ticket; without it a difference is only reported.
+	DriftGate bool
 	// AutoDone lets a clean finish set Done; without it every clean finish waits in To Verify.
 	AutoDone bool
 	// HumanReviewLabels are the ticket labels that always need a person; empty means HumanReviewLabel.
@@ -77,9 +84,10 @@ type FinishResult struct {
 var ErrNotInProgress = errors.New("only a ticket that is In Progress can be finished")
 
 // Finish ends the session's work on a ticket. Stage 1 is the quality gate, stage 2 the review of the branch's
-// diff against each [AC-n]. A failed stage blocks the ticket with the three-part handoff. A clean finish sets
-// Done when the policy allows it and the ticket carries no human-review label, and To Verify (with the report as
-// a comment) otherwise, including when the ticket lists no criteria or the review could not run: an unchecked
+// diff against each [AC-n]; between them the linked Penpot design is compared with the code. A failed stage blocks
+// the ticket with the three-part handoff; design drift does so only when the project gates on it. A clean finish
+// sets Done when the policy allows it and the ticket carries no human-review label, and To Verify (with the report
+// as a comment) otherwise, including when the ticket lists no criteria or the review could not run: an unchecked
 // ticket is never Done. A branch that merges into main or master is proposed by pull request, and its ticket
 // waits in To Verify for a person to merge it.
 func (l *Lifecycle) Finish(ctx context.Context, ref string, c FinishChecks) (FinishResult, error) {
@@ -98,7 +106,11 @@ func (l *Lifecycle) Finish(ctx context.Context, ref string, c FinishChecks) (Fin
 		return l.blockFinish(ctx, res, "The quality gate failed.\n"+res.Gate.Report, "Make the quality gate pass, then finish again.")
 	}
 
-	qc, err := l.QueryContext(ctx, ticket)
+	if summary := l.driftStage(ctx, c, ticket, &res); summary != "" {
+		return l.blockFinish(ctx, res, summary, "Make the code match the Penpot design (or change the design), then finish again.")
+	}
+
+	qc, err := l.Describe(ctx, ticket)
 	if err != nil {
 		return FinishResult{}, err
 	}
@@ -161,6 +173,37 @@ func runGate(ctx context.Context, c FinishChecks, dir, ticket string) GateResult
 		return GateResult{Report: "the quality gate could not run: " + err.Error()}
 	}
 	return gate
+}
+
+// driftStage is the design check of a finish. It returns what blocks the ticket: nothing unless the project gates
+// on drift and there is some. What could not be read or reported is a note.
+func (l *Lifecycle) driftStage(ctx context.Context, c FinishChecks, ticket string, res *FinishResult) string {
+	if c.Drift == nil {
+		return ""
+	}
+	rep := c.Drift(ctx, l.Dir, ticket)
+	if rep == nil {
+		return ""
+	}
+	if err := driftcheck.Report(ctx, l, ticket, rep); err != nil {
+		res.Notes = append(res.Notes, "the design drift could not be reported: "+err.Error())
+	}
+	for _, n := range rep.Notes {
+		res.Notes = append(res.Notes, "design check: "+n)
+	}
+	summary := rep.Summary()
+	if summary == "" || c.DriftGate {
+		return summary
+	}
+	res.Notes = append(res.Notes, fmt.Sprintf("the code differs from the Penpot design in %d place(s); the drift comment lists them", len(rep.Differences)))
+	return ""
+}
+
+// driftGate says whether design drift blocks a finish: the `[design] drift_gate` directive, off when it is unset
+// or the directives cannot be read.
+func driftGate(dir string) bool {
+	set, err := directive.Load(dir)
+	return err == nil && set.Design.DriftGate
 }
 
 // reviewCriteria has the acceptance review judge the diff against each criterion of the ticket and records the
@@ -287,7 +330,7 @@ const gateTimeout = 30 * time.Minute
 // and coverage run as the gate, the local model behind the LiteLLM gateway as the acceptance reviewer, the
 // branch's diff against the integration branch, and the project's `[done] auto_done` directive (on when unset).
 func DefaultFinishChecks(dir string) FinishChecks {
-	return FinishChecks{Gate: qualityGate, Review: proofReviewer(dir).Review, Diff: branchDiff, Propose: pullrequest.PushAndOpen, AutoDone: AutoDone(dir), HumanReviewLabels: HumanReviewLabels(dir)}
+	return FinishChecks{Gate: qualityGate, Drift: driftcheck.Linked, DriftGate: driftGate(dir), Review: proofReviewer(dir).Review, Diff: branchDiff, Propose: pullrequest.PushAndOpen, AutoDone: AutoDone(dir), HumanReviewLabels: HumanReviewLabels(dir)}
 }
 
 // qualityGate is stage 1 of a finish: the project's tests, then the quality gates of its directives judged on what

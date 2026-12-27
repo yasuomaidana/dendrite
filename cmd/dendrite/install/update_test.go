@@ -20,6 +20,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 )
@@ -357,4 +358,50 @@ func parseUpdateArgs(args []string) (updateOptions, error) {
 // runUpdateCommand runs `dendrite update <args...>` through the cobra tree.
 func runUpdateCommand(ctx context.Context, args []string, out io.Writer) error {
 	return clitest.RunWith(ctx, out, NewUpdateCmd(), append([]string{"update"}, args...)...)
+}
+
+// TestIndexTestsNeverFailsAnUpdate runs a binary that indexes, one that fails and one that hangs.
+func TestIndexTestsNeverFailsAnUpdate(t *testing.T) {
+	limit := indexTestsLimit
+	t.Cleanup(func() { indexTestsLimit = limit })
+	src := t.TempDir()
+	for name, tc := range map[string]struct{ script, want string }{
+		"indexes": {`[ "$*" = "test index" ] && [ "$HF_HUB_OFFLINE" = 1 ]`, ""},
+		"fails":   {"echo first; echo no sidecar; exit 3", "exit status 3: no sidecar"},
+		"hangs":   {"exec sleep 30", "stopped after"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			indexTestsLimit = limit
+			if name == "hangs" {
+				indexTestsLimit = 200 * time.Millisecond
+			}
+			target := filepath.Join(t.TempDir(), "dendrite")
+			if err := os.WriteFile(target, []byte("#!/bin/sh\n"+tc.script+"\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			err := indexTests(context.Background(), src, target)
+			if (err == nil) != (tc.want == "") || (err != nil && !strings.Contains(err.Error(), tc.want)) {
+				t.Errorf("err = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// TestDevUpdateRefreshesTheTestNamespaces turns a failed refresh into a warning, and --no-test-index skips it.
+func TestDevUpdateRefreshesTheTestNamespaces(t *testing.T) {
+	w := newDevWorld(t)
+	clitest.WriteTree(t, w.src, map[string]string{"cmd/dendrite/fail.go": "package main\n\nimport \"os\"\n\nfunc init() {\n\tif len(os.Args) == 3 && os.Args[2] == \"index\" {\n\t\tos.Exit(4)\n\t}\n}\n"})
+	args := []string{"--dev", "--source-dir", w.src, "--target", w.target, "--no-members"}
+	for _, tc := range []struct {
+		args []string
+		want bool
+	}{{args, true}, {append(args, "--no-test-index"), false}} {
+		var out bytes.Buffer
+		if err := runUpdateCommand(context.Background(), tc.args, &out); err != nil {
+			t.Fatalf("%v\n%s", err, out.String())
+		}
+		if strings.Contains(out.String(), "[!] test namespaces not refreshed: exit status 4") != tc.want {
+			t.Errorf("%v: output = %s", tc.args, out.String())
+		}
+	}
 }

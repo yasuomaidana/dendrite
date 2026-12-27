@@ -1,0 +1,20 @@
+{
+  "degraded": {
+    "reuse": 0.07,
+    "calibrated": true,
+    "rows": 160,
+    "production": false
+  },
+  "gateway": {
+    "reuse": 0.8,
+    "calibrated": true,
+    "rows": 30,
+    "production": false
+  },
+  "local": {
+    "reuse": 0,
+    "calibrated": true,
+    "rows": 160,
+    "production": false
+  }
+}

@@ -10,7 +10,7 @@
 | API auth | `PENPOT_FLAGS = enable-prepl-server disable-email-verification disable-secure-session-cookies` — **`enable-access-tokens` is OFF**; only session-cookie auth | DEN-835 adds the flag + a PENPOT_ACCESS_TOKEN slot in `soma secrets ensure`; apply with `motor stop`+`start` (restart keeps stale env, DEN-441) |
 | Exporter | **no exporter service**; `PENPOT_EXPORTER_URI` points at the backend | DEN-835 adds `penpot-exporter` (needed for asset/SVG export flows) |
 | Penpot MCP server | **does not exist** — mcp-hub is a stdio-only Go library with no upstream registry; Penpot/Engram upstreams are plans (DMCP-1/2/3) | DMCP-2 after DEN-433; the official-Penpot-MCP deployment shape spike is DMCP-3 |
-| Dendrite side | `pkg/ui/penpot`, `pkg/personalcontext/canvas`, `cortex sync` exist; `motor --verify-mcp` only parses a local fixture (mock) | real wiring lands in DEN-836 |
+| Dendrite side | `pkg/ui/penpot`, `pkg/personalcontext/canvas`, `cortex sync` exist; `motor --verify-mcp` reads the designs through the `penpot_*` MCP tools (DEN-1104) | the rest of the wiring lands in DEN-836 |
 
 ## The three edges
 

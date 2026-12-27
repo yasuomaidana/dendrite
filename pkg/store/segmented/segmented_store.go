@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"testing"
 	"time"
 )
 
@@ -28,15 +29,22 @@ func (s *SegmentedStore) ComputeHash(data []byte) string {
 	return s.blobs.ComputeHash(data)
 }
 
+// isTestBinary is a seam so both default directories are testable.
+var isTestBinary = testing.Testing
+
+// defaultBaseDir is ~/.dendrite/store, or the state directory's store when there is no home directory. A test binary
+// always gets the latter, which statedir isolates, so no test opens the user's store.
+func defaultBaseDir() string {
+	if home, _ := os.UserHomeDir(); home != "" && !isTestBinary() {
+		return filepath.Join(home, ".dendrite", "store")
+	}
+	return statedir.Resolve(".dendrite/store")
+}
+
 // NewSegmentedStore creates a new SegmentedStore rooted at baseDir (default ~/.dendrite/store).
 func NewSegmentedStore(baseDir string) (*SegmentedStore, error) {
 	if baseDir == "" {
-		home, _ := os.UserHomeDir()
-		if home != "" {
-			baseDir = filepath.Join(home, ".dendrite", "store")
-		} else {
-			baseDir = statedir.Resolve(".dendrite/store")
-		}
+		baseDir = defaultBaseDir()
 	}
 
 	if err := os.MkdirAll(baseDir, 0755); err != nil {

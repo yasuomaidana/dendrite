@@ -17,6 +17,15 @@ import (
 // newPoolManager loads .dendrite/pool.json on use, so --state-dir is honored.
 func newPoolManager() *dag.PoolManager { return dag.NewPoolManager("") }
 
+// poolMembers lists the registered projects; a pool file that cannot be read is an error, not an empty pool.
+func poolMembers() ([]dag.ProjectInfo, error) {
+	pm, err := dag.OpenPool("")
+	if err != nil {
+		return nil, fmt.Errorf("read pool: %w", err)
+	}
+	return pm.List(), nil
+}
+
 // newPlexusCmd builds `dendrite plexus` (alias pool): the multi-directory project pool and its dependency DAG.
 func NewPlexusCmd() *cobra.Command {
 	cmd := cli.NewGroupCmd("plexus", "Multi-directory dependency inference & topological DAG solver", "soma",
@@ -105,7 +114,10 @@ func newPlexusListCmd() *cobra.Command {
 		Short:   "List pool members",
 		Args:    cli.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			projects := newPoolManager().List()
+			projects, err := poolMembers()
+			if err != nil {
+				return err
+			}
 			out := cmd.OutOrStdout()
 			if cli.Globals.JSON {
 				if projects == nil {
@@ -135,7 +147,11 @@ func newPlexusResolveCmd() *cobra.Command {
 		Short: "Compute the topological build order and detect dependency cycles",
 		Args:  cli.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runPlexusResolve(newPoolManager().List(), cmd.OutOrStdout())
+			projects, err := poolMembers()
+			if err != nil {
+				return err
+			}
+			return runPlexusResolve(projects, cmd.OutOrStdout())
 		},
 	}
 }

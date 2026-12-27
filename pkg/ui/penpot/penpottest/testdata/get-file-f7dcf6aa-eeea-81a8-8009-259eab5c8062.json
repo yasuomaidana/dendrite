@@ -1,0 +1,327 @@
+{
+ "id": "f7dcf6aa-eeea-81a8-8009-259eab5c8062",
+ "name": "dendrite-scratch-hub",
+ "revn": 1,
+ "vern": 0,
+ "version": 67,
+ "data": {
+  "pages": [
+   "f7dcf6aa-eeea-81a8-8009-259eab5c8063"
+  ],
+  "pagesIndex": {
+   "f7dcf6aa-eeea-81a8-8009-259eab5c8063": {
+    "objects": {
+     "00000000-0000-0000-0000-000000000000": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "Root Frame",
+      "type": "frame",
+      "x": 0,
+      "y": 0,
+      "width": 0.01,
+      "height": 0.01,
+      "rotation": 0,
+      "selrect": {
+       "x": 0,
+       "y": 0,
+       "width": 0.01,
+       "height": 0.01,
+       "x1": 0,
+       "y1": 0,
+       "x2": 0.01,
+       "y2": 0.01
+      },
+      "points": [
+       {
+        "x": 0.0,
+        "y": 0.0
+       },
+       {
+        "x": 0.01,
+        "y": 0.0
+       },
+       {
+        "x": 0.01,
+        "y": 0.01
+       },
+       {
+        "x": 0.0,
+        "y": 0.01
+       }
+      ],
+      "transform": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "transformInverse": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "parentId": "00000000-0000-0000-0000-000000000000",
+      "frameId": "00000000-0000-0000-0000-000000000000",
+      "flipX": null,
+      "flipY": null,
+      "hideFillOnExport": false,
+      "r2": 0,
+      "proportionLock": false,
+      "r3": 0,
+      "r1": 0,
+      "strokes": [],
+      "proportion": 1.0,
+      "r4": 0,
+      "fills": [
+       {
+        "fillColor": "#FFFFFF",
+        "fillOpacity": 1
+       }
+      ],
+      "shapes": [
+       "9a771902-0ebb-4870-922b-579982df735e"
+      ]
+     },
+     "9a771902-0ebb-4870-922b-579982df735e": {
+      "id": "9a771902-0ebb-4870-922b-579982df735e",
+      "name": "Row",
+      "type": "frame",
+      "x": 100.5,
+      "y": -40,
+      "width": 320,
+      "height": 64,
+      "rotation": 0,
+      "selrect": {
+       "x": 100.5,
+       "y": -40,
+       "width": 320,
+       "height": 64,
+       "x1": 100.5,
+       "y1": -40,
+       "x2": 420.5,
+       "y2": 24
+      },
+      "points": [
+       {
+        "x": 100.5,
+        "y": -40
+       },
+       {
+        "x": 420.5,
+        "y": -40
+       },
+       {
+        "x": 420.5,
+        "y": 24
+       },
+       {
+        "x": 100.5,
+        "y": 24
+       }
+      ],
+      "transform": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "transformInverse": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "parentId": "00000000-0000-0000-0000-000000000000",
+      "frameId": "00000000-0000-0000-0000-000000000000",
+      "flipX": null,
+      "flipY": null,
+      "layoutGapType": "multiple",
+      "layoutPadding": {
+       "p1": 8,
+       "p2": 16,
+       "p3": 8,
+       "p4": 16
+      },
+      "layoutWrapType": "nowrap",
+      "layout": "flex",
+      "layoutAlignItems": "center",
+      "layoutPaddingType": "multiple",
+      "layoutGap": {
+       "columnGap": 12,
+       "rowGap": 4
+      },
+      "layoutJustifyContent": "space-between",
+      "layoutFlexDir": "row",
+      "strokes": [],
+      "fills": [
+       {
+        "fillColor": "#3366FF",
+        "fillOpacity": 1
+       }
+      ],
+      "shapes": [
+       "25abeaea-79da-4109-ab7a-c48be6d0fbdf"
+      ]
+     },
+     "25abeaea-79da-4109-ab7a-c48be6d0fbdf": {
+      "id": "25abeaea-79da-4109-ab7a-c48be6d0fbdf",
+      "name": "dot",
+      "type": "rect",
+      "x": 116.5,
+      "y": -24,
+      "width": 32,
+      "height": 32,
+      "rotation": 0,
+      "selrect": {
+       "x": 116.5,
+       "y": -24,
+       "width": 32,
+       "height": 32,
+       "x1": 116.5,
+       "y1": -24,
+       "x2": 148.5,
+       "y2": 8
+      },
+      "points": [
+       {
+        "x": 116.5,
+        "y": -24
+       },
+       {
+        "x": 148.5,
+        "y": -24
+       },
+       {
+        "x": 148.5,
+        "y": 8
+       },
+       {
+        "x": 116.5,
+        "y": 8
+       }
+      ],
+      "transform": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "transformInverse": {
+       "a": 1.0,
+       "b": 0.0,
+       "c": 0.0,
+       "d": 1.0,
+       "e": 0.0,
+       "f": 0.0
+      },
+      "parentId": "9a771902-0ebb-4870-922b-579982df735e",
+      "frameId": "9a771902-0ebb-4870-922b-579982df735e",
+      "flipX": null,
+      "flipY": null,
+      "strokes": [],
+      "fills": [
+       {
+        "fillColor": "#3366FF",
+        "fillOpacity": 1
+       }
+      ]
+     }
+    },
+    "id": "f7dcf6aa-eeea-81a8-8009-259eab5c8063",
+    "name": "Page 1"
+   }
+  },
+  "id": "f7dcf6aa-eeea-81a8-8009-259eab5c8062",
+  "options": {
+   "componentsV2": true,
+   "baseFontSize": "16px"
+  },
+  "tokensLib": {
+   "light": {
+    "color": {
+     "bg": {
+      "$value": "#FFFFFF",
+      "$type": "color",
+      "$description": ""
+     }
+    },
+    "a$b": {
+     "$value": "{a-b}",
+     "$type": "dimension",
+     "$description": ""
+    },
+    "a-b": {
+     "$value": "4px",
+     "$type": "dimension",
+     "$description": ""
+    },
+    "border": {
+     "thin": {
+      "$value": "2",
+      "$type": "borderWidth",
+      "$description": ""
+     }
+    },
+    "text": {
+     "title": {
+      "$value": {
+       "fontFamilies": [
+        "Inter",
+        "Arial"
+       ],
+       "fontSizes": "24",
+       "fontWeights": "600",
+       "lineHeights": "1.2"
+      },
+      "$type": "typography",
+      "$description": ""
+     }
+    },
+    "shadow": {
+     "card": {
+      "$value": [
+       {
+        "offsetX": "0",
+        "offsetY": "1",
+        "blur": "2",
+        "spread": "0",
+        "color": "#00000033",
+        "inset": false
+       }
+      ],
+      "$type": "shadow",
+      "$description": ""
+     }
+    }
+   },
+   "dark": {
+    "color": {
+     "bg": {
+      "$value": "#000000",
+      "$type": "color",
+      "$description": ""
+     }
+    }
+   },
+   "$themes": [],
+   "$metadata": {
+    "tokenSetOrder": [
+     "light",
+     "dark"
+    ],
+    "activeThemes": [],
+    "activeSets": []
+   }
+  }
+ }
+}

@@ -43,7 +43,7 @@ self-contained) to highest complexity (multi-component, distributed persistence,
 - [ ] **DEN-902**: EnsureLiteLLMMasterKey + compose wiring [State: In Progress, Priority: Urgent]
 - [ ] **DEN-976**: Spawned projects get lifecycle states (To Verify) and exact ticket-ID matching [State: To Verify, Priority: High]
 - [ ] **DEN-977**: plane create/update accept Markdown spec files [State: To Verify, Priority: High]
-- [ ] **DEN-978**: Hermetic agent tests: no live daemon probing or real agent execution [State: To Verify, Priority: Urgent]
+- [ ] **DEN-978**: Hermetic agent tests: no live daemon probing or real agent execution [State: In Progress, Priority: Urgent]
 - [ ] **DEN-979**: De-mock pkg/story/fork tests with real git repos [State: To Verify, Priority: High]
 - [ ] **DEN-980**: dendrite commit pushes after committing when a remote is configured [State: To Verify, Priority: Urgent]
 - [ ] **DEN-981**: GitHub Copilot access via LiteLLM: persisted device login and configurable model [State: In Progress, Priority: Urgent]

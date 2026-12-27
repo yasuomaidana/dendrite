@@ -8,8 +8,6 @@ import (
 	"Dendrite/pkg/mcpserver/opstools"
 	"Dendrite/pkg/personalcontext/greeting"
 	"Dendrite/pkg/store"
-	"Dendrite/pkg/store/segmented"
-	"Dendrite/pkg/store/status"
 	"Dendrite/pkg/story/fork"
 	"Dendrite/pkg/testkit"
 	"Dendrite/pkg/tracker/github"
@@ -31,8 +29,6 @@ import (
 
 	. "Dendrite/pkg/mcpserver"
 )
-
-func TestMain(m *testing.M) { mcptest.Main(m) }
 
 // chdirToScratchRepo runs the rest of the test inside a throwaway git checkout (mcptest.On a
 // feature branch, with an origin) so tools that act mcptest.On "." (branch guard, audit,
@@ -98,13 +94,7 @@ func ownStore(t *testing.T) string {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	dir := t.TempDir()
-	st, err := segmented.NewSegmentedStore(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	oldStore, oldInspector := opstools.DefaultMCPStore, opstools.DefaultMCPStoreInspector
-	opstools.DefaultMCPStore, opstools.DefaultMCPStoreInspector = st, status.NewStoreInspector(st)
-	t.Cleanup(func() { opstools.DefaultMCPStore, opstools.DefaultMCPStoreInspector = oldStore, oldInspector })
+	useStore(t, dir)
 	return dir
 }
 
@@ -1524,19 +1514,6 @@ func TestStoryAbortReportsADirectoryItCannotRemove(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(filepath.Join(stories, "stuck2"), 0o755) })
 	if text, isErr := mcptest.CallTool(t, srv, "dendrite_story_abort", `{"story_id":"stuck2"}`); !isErr || !strings.Contains(text, "story abort failed") {
 		t.Fatalf("text = %q (error %v)", text, isErr)
-	}
-}
-
-func TestStoreToolsWithoutAStoreRegisterNothing(t *testing.T) {
-	old := opstools.DefaultMCPStore
-	opstools.DefaultMCPStore = nil
-	t.Cleanup(func() { opstools.DefaultMCPStore = old })
-	srv := NewServer(ServerConfig{})
-	catalog.RegisterDefaultTools(srv, Dependencies{})
-	for _, tool := range srv.ListTools() {
-		if strings.HasPrefix(tool.Name, "dendrite_store_") {
-			t.Errorf("%s must not be registered without a store", tool.Name)
-		}
 	}
 }
 

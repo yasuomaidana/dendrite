@@ -9,12 +9,15 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
 
 	"Dendrite/pkg/directive"
+	"Dendrite/pkg/env/bootstrap/skills"
 	"Dendrite/pkg/immune"
 	"Dendrite/pkg/llamalease"
 	"Dendrite/pkg/llamalease/llamaleasetest"
@@ -287,6 +290,40 @@ func TestImmuneScanWritesTheLedger(t *testing.T) {
 	testkit.Equal(t, "entries", len(entries), 1)
 	testkit.Equal(t, "verdict", entries[0].Verdict, immune.Hold)
 	testkit.Equal(t, "score", entries[0].Score, 30)
+}
+
+// A shipped skill that the compiled list accepts ends with exit 0 and says why; allow writes the ledger
+// of the repository and nothing else.
+func TestImmuneScanShowsTheApprovalOfAShippedSkill(t *testing.T) {
+	entry := immune.ShippedSkills()[0]
+	report, err := json.Marshal(entry.Findings)
+	testkit.Check(t, err)
+	issues := regexp.MustCompile(`"file":"([^"]*)","line":(\d+)`).ReplaceAllString(string(report), `"location":{"file":"$1","start_line":$2}`)
+	bin := filepath.Join(t.TempDir(), "skillspector")
+	testkit.WriteFile(t, bin, `#!/bin/sh
+if [ "$1" = "--version" ]; then echo "SkillSpector v2.12.0"; exit 0; fi
+echo '{"skill":{"name":"`+entry.Name+`"},"risk_assessment":{"score":33,"severity":"MEDIUM"},"issues":`+issues+`}' > "$6"
+`, 0o755)
+	t.Setenv(immune.BinaryEnv, bin)
+	state, project := t.TempDir(), t.TempDir()
+	t.Setenv("DENDRITE_STATE_DIR", state)
+	t.Chdir(project)
+	skill := filepath.Join(project, entry.Name)
+	testkit.WriteFile(t, filepath.Join(skill, "SKILL.md"), skills.DesignText, 0o644)
+
+	out, err := immuneRun(t, "scan", skill)
+	testkit.Check(t, err)
+	testkit.Contains(t, out, "-> hold", "accepted by Dendrite's list of shipped skills", entry.Reason, entry.ApprovedBy, entry.ApprovedOn)
+	out, err = immuneRun(t, "--json", "scan", skill)
+	testkit.Check(t, err)
+	testkit.Contains(t, out, `"decision": "shipped"`, entry.ApprovedOn)
+
+	_, err = immuneRun(t, "allow", skill, "--reason", "read it too")
+	testkit.Check(t, err)
+	testkit.Equal(t, "the list after allow is the same", reflect.DeepEqual(immune.ShippedSkills(), []immune.ShippedSkill{entry}), true)
+	written, err := filepath.Glob(filepath.Join(project, "*"))
+	testkit.Check(t, err)
+	testkit.Equal(t, "files of the project", strings.Join(written, ","), skill)
 }
 
 // allow records the decision for a held skill, once, and refuses what is not held.

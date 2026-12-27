@@ -231,7 +231,7 @@ func ragShowHandler() ToolHandler {
 
 // Register registers the retrieval, code graph, query and distributed-codebase tools on s.
 func Register(s *Server, deps Dependencies) {
-	for _, register := range []func(*Server, Dependencies){registerDistCodebaseTools, registerAgentSearchTools, registerTestGenTools, registerPoolTools, registerQueryTools, registerRAGTools, registerGraphTools} {
+	for _, register := range []func(*Server, Dependencies){registerDistCodebaseTools, registerAgentSearchTools, registerTestGenTools, registerPoolTools, registerQueryTools, registerRAGTools, registerGraphTools, registerTestPlanTool} {
 		register(s, deps)
 	}
 }

@@ -25,9 +25,12 @@ Terminal Boutons & Vesicles
 | `claim` | Claim a ticket for this session: In Progress, assigned, labelled, and the edit lock opened for this working copy |
 | `comment` | Post a structured progress, milestone, note or handoff comment on a ticket |
 | `comments` | Read the comments of a ticket: claims, progress, decisions, handoffs and plans |
-| `context` | Everything needed to start on a ticket: description, acceptance criteria, plan and the files it names |
+| `context` | Everything needed to start on a ticket: description, acceptance criteria, plan, the files it names and the Penpot design it links |
 | `create` | Create a ticket, place it on the Gantt plan and link its blockers |
 | `decision` | Record a question and the answer it got (or a decision you took) on a ticket |
+| `design` | Attach Penpot designs to tickets |
+| `design check` | Compare the design a ticket links with the code, and report a difference on the ticket |
+| `design link` | Attach a Penpot board to a ticket, so `chronos context` shows its design tokens and components |
 | `finish` | Finish a ticket: quality gate, acceptance review, then Done, To Verify or Blocked with a handoff |
 | `gantt-sync` | Align milestone dates, ticket schedules and dependency arrows on the Plane Gantt view |
 | `handoff` | Block a ticket with the account the next session needs: what is done, what got in the way, what is missing |
@@ -161,6 +164,38 @@ dendrite chronos decision <ticket> [flags]
 
 ```bash
 dendrite chronos decision DEN-377 --question "Done rights?" --answer "Agents may set Done" --option "Human sign-off" --option "Agents may set Done"
+```
+
+### `dendrite chronos design check`
+
+Compare the design a ticket links with the code, and report a difference on the ticket
+
+```bash
+dendrite chronos design check <ticket> [flags]
+```
+
+| Flag | Description |
+| :--- | :--- |
+| `--worktree` | Working copy to compare (default: the current directory) |
+
+```bash
+dendrite chronos design check DEN-377
+```
+
+### `dendrite chronos design link`
+
+Attach a Penpot board to a ticket, so `chronos context` shows its design tokens and components
+
+```bash
+dendrite chronos design link <ticket> <frame-url> [flags]
+```
+
+| Flag | Description |
+| :--- | :--- |
+| `--ac` | Number of the acceptance criterion the design belongs to (default: the whole ticket) |
+
+```bash
+dendrite chronos design link DEN-377 'http://localhost:9000/#/workspace?file-id=...&page-id=...&board-id=...' --ac 2
 ```
 
 ### `dendrite chronos finish`

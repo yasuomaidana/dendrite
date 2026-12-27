@@ -5,7 +5,7 @@ import (
 	"Dendrite/pkg/env"
 	"Dendrite/pkg/env/penpotstack"
 	"Dendrite/pkg/node/migrate"
-	"Dendrite/pkg/ui/penpot"
+	"Dendrite/pkg/ui/penpot/hubport"
 	"context"
 	"fmt"
 	"io"
@@ -64,7 +64,7 @@ func NewMotorCmd() *cobra.Command {
 		return runMotorStart(cmd.Context(), p, target, verifyMCP, cmd.OutOrStdout())
 	})
 	start.Flags().StringVar(&target, "target", "local", "Node to start on")
-	start.Flags().BoolVar(&verifyMCP, "verify-mcp", false, "For penpot, also check the Penpot MCP bridge")
+	start.Flags().BoolVar(&verifyMCP, "verify-mcp", false, "For penpot, also read the designs through the penpot_* MCP tools; fails when Penpot or its access token is broken")
 
 	var deep bool
 	health := serviceCmd("health", "Check whether a service is listening", func(cmd *cobra.Command, p migrate.ServiceProfile) error {
@@ -72,48 +72,54 @@ func NewMotorCmd() *cobra.Command {
 	})
 	health.Flags().BoolVar(&deep, "deep", false, "Also list the service's containers")
 
-	compose := func(verb, done string) func(cmd *cobra.Command, p migrate.ServiceProfile) error {
-		return func(cmd *cobra.Command, p migrate.ServiceProfile) error {
-			out := cmd.OutOrStdout()
-			if p.ComposeFile == "" {
-				return fmt.Errorf("service '%s' has no compose file", p.Name)
-			}
-			if err := cli.RunCompose(cmd.Context(), out, p.ComposeFile, verb); err != nil {
-				return fmt.Errorf("docker compose %s for '%s': %w", verb, p.Name, err)
-			}
-			fmt.Fprintf(out, "[✓] Service '%s' %s\n", p.Name, done)
-			return nil
-		}
-	}
-
 	cmd.AddCommand(
-		&cobra.Command{
-			Use:     "list",
-			Aliases: []string{"ls"},
-			Short:   "List the service catalog",
-			Args:    cli.NoArgs,
-			RunE: func(cmd *cobra.Command, args []string) error {
-				out := cmd.OutOrStdout()
-				if cli.Globals.JSON {
-					return cli.WriteJSON(out, catalog)
-				}
-				fmt.Fprintf(out, "[+] Registered Service Catalog (%d services):\n", len(catalog))
-				for _, name := range names {
-					p := catalog[name]
-					fmt.Fprintf(out, "  - %-10s: %s (Port: %d, Compose: %s)\n", name, p.DisplayName, p.Port, p.ComposeFile)
-					if len(p.Containers) > 0 {
-						fmt.Fprintf(out, "      Containers: %s\n", strings.Join(p.Containers, ", "))
-					}
-				}
-				return nil
-			},
-		},
+		newMotorListCmd(catalog, names),
 		start,
-		serviceCmd("stop", "Stop a service's containers", compose("down", "stopped cleanly")),
-		serviceCmd("restart", "Restart a service's containers", compose("restart", "restarted")),
+		serviceCmd("stop", "Stop a service's containers", composeVerb("down", "stopped cleanly")),
+		serviceCmd("restart", "Restart a service's containers", composeVerb("restart", "restarted")),
 		health,
 	)
 	return cmd
+}
+
+// newMotorListCmd builds `dendrite motor list`.
+func newMotorListCmd(catalog map[string]migrate.ServiceProfile, names []string) *cobra.Command {
+	return &cobra.Command{
+		Use:     "list",
+		Aliases: []string{"ls"},
+		Short:   "List the service catalog",
+		Args:    cli.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			out := cmd.OutOrStdout()
+			if cli.Globals.JSON {
+				return cli.WriteJSON(out, catalog)
+			}
+			fmt.Fprintf(out, "[+] Registered Service Catalog (%d services):\n", len(catalog))
+			for _, name := range names {
+				p := catalog[name]
+				fmt.Fprintf(out, "  - %-10s: %s (Port: %d, Compose: %s)\n", name, p.DisplayName, p.Port, p.ComposeFile)
+				if len(p.Containers) > 0 {
+					fmt.Fprintf(out, "      Containers: %s\n", strings.Join(p.Containers, ", "))
+				}
+			}
+			return nil
+		},
+	}
+}
+
+// composeVerb runs one docker compose command on a service and says that it is done.
+func composeVerb(verb, done string) func(cmd *cobra.Command, p migrate.ServiceProfile) error {
+	return func(cmd *cobra.Command, p migrate.ServiceProfile) error {
+		out := cmd.OutOrStdout()
+		if p.ComposeFile == "" {
+			return fmt.Errorf("service '%s' has no compose file", p.Name)
+		}
+		if err := cli.RunCompose(cmd.Context(), out, p.ComposeFile, verb); err != nil {
+			return fmt.Errorf("docker compose %s for '%s': %w", verb, p.Name, err)
+		}
+		fmt.Fprintf(out, "[✓] Service '%s' %s\n", p.Name, done)
+		return nil
+	}
 }
 
 func runMotorStart(ctx context.Context, p migrate.ServiceProfile, target string, verifyMCP bool, out io.Writer) error {
@@ -137,14 +143,21 @@ func runMotorStart(ctx context.Context, p migrate.ServiceProfile, target string,
 		fmt.Fprintf(out, "[!] Service '%s' started; waiting for initialization on port %d\n", p.Name, p.Port)
 	}
 	if verifyMCP && p.Name == "penpot" {
-		fmt.Fprintln(out, "[+] Verifying Penpot MCP Bridge & UI design token extraction...")
-		testFile := "web/src/components/Button.svelte"
-		if spec, err := penpot.NewParser().ParseFile(testFile); err == nil {
-			fmt.Fprintf(out, "[✓] Penpot MCP Bridge Responsive: parsed %s (%d tokens, %d props)\n", spec.Name, len(spec.Tokens), len(spec.Props))
-		} else {
-			fmt.Fprintln(out, "[✓] Penpot MCP Bridge Registered & Ready (Tool: dendrite_ui_penpot_sync)")
-		}
+		return verifyPenpotMCP(ctx, out)
 	}
+	return nil
+}
+
+// penpotWait is how long --verify-mcp waits for a Penpot that was just started.
+var penpotWait = 90 * time.Second
+
+func verifyPenpotMCP(ctx context.Context, out io.Writer) error {
+	fmt.Fprintln(out, "[+] Verifying the Penpot MCP tools...")
+	designs, err := hubport.Verify(ctx, penpotWait)
+	if err != nil {
+		return fmt.Errorf("the Penpot MCP tools do not work: %w", err)
+	}
+	fmt.Fprintf(out, "[✓] The Penpot MCP tools read %d designs\n", designs)
 	return nil
 }
 

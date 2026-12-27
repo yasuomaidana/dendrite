@@ -68,7 +68,7 @@ dendrite motor start [service] [flags]
 | Flag | Description |
 | :--- | :--- |
 | `--target` | Node to start on (default: local) |
-| `--verify-mcp` | For penpot, also check the Penpot MCP bridge |
+| `--verify-mcp` | For penpot, also read the designs through the penpot_* MCP tools; fails when Penpot or its access token is broken |
 
 ## Examples
 

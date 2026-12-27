@@ -1,12 +1,18 @@
 package knowledge
 
 import (
+	"Dendrite/cmd/dendrite/internal/cli"
+	"Dendrite/cmd/dendrite/internal/clitest"
 	"Dendrite/pkg/projectid"
+	"Dendrite/pkg/rag/ragtest"
 	"Dendrite/pkg/synapse"
+	"Dendrite/pkg/testkit"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 )
 
 func projectWithID(t *testing.T, name string) (dir, id string) {
@@ -58,4 +64,38 @@ func TestPickSynapseNamesTheRightOneOrExplainsWhyNot(t *testing.T) {
 	if _, err := pickSynapse(t.TempDir(), ""); err == nil || !strings.Contains(err.Error(), "no project id") {
 		t.Errorf("a directory without a project id: %v", err)
 	}
+}
+
+// TestRagSearchInTheTestNamespaces searches the whole synapse by default and one project when told to, or when
+// the project has no synapse.
+func TestRagSearchInTheTestNamespaces(t *testing.T) {
+	ragtest.UseStandin(t, "1.17.0")
+	t.Setenv("DENDRITE_HOME", t.TempDir())
+	search := clitest.Output(func() *cobra.Command { return NewRagCmd() })
+	api, web, lone := t.TempDir(), t.TempDir(), t.TempDir()
+	clitest.SaveRequestSynapse(t, "eco", []clitest.ReqMember{{Alias: "api", Dir: api}, {Alias: "web", Dir: web}})
+	args := func(project string, more ...string) []string {
+		return append([]string{"rag", "search", "--corpus", "test_helpers", "--project", project}, more...)
+	}
+	for name, tc := range map[string]struct {
+		args []string
+		code int
+		want []string
+	}{
+		"synapse":         {args(api, "login"), 0, []string{"across synapse eco (2 members, 2 hits)", "api", "web", "e2e/helpers/auth.ts:4-4", "loginAs"}},
+		"project":         {args(api, "login", "--scope", "project"), 0, []string{"1 chunks, test_helpers", "loginAs"}},
+		"no synapse":      {args(lone, "login"), 0, []string{"Searching this project only", "1 chunks"}},
+		"nothing":         {args(api, "open"), 0, []string{"web skipped: nothing found in test_helpers (fill it with `dendrite test index`)"}},
+		"nothing in one":  {args(lone, "open"), 1, []string{"nothing found in test_helpers"}},
+		"unknown synapse": {args(api, "login", "--synapse", "nope"), 1, []string{"synapse: not found"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, code := search(t, tc.args...)
+			testkit.Equal(t, "failed", code != 0, tc.code != 0)
+			testkit.Contains(t, out, tc.want...)
+		})
+	}
+	t.Cleanup(func() { cli.Globals.JSON = false })
+	out, _ := search(t, args(lone, "login", "--json")...)
+	testkit.NotContains(t, out, "Searching this project only")
 }

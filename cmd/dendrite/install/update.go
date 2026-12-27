@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 )
@@ -33,6 +34,7 @@ type updateOptions struct {
 	noSync    bool
 	noMembers bool
 	autostash bool
+	noTests   bool
 }
 
 func (o *updateOptions) bind(cmd *cobra.Command) {
@@ -43,6 +45,7 @@ func (o *updateOptions) bind(cmd *cobra.Command) {
 	f.StringArrayVar(&o.synapses, "synapse", nil, "Sync and build only this synapse's members (repeatable)")
 	f.BoolVar(&o.noSync, "no-sync", false, "Do not fetch or fast-forward synapse members")
 	f.BoolVar(&o.noMembers, "no-members", false, "Do not build sibling member binaries")
+	f.BoolVar(&o.noTests, "no-test-index", false, "Do not refresh the test namespaces ('dendrite test index')")
 	f.BoolVar(&o.autostash, "autostash", false, "Stash uncommitted changes around member fast-forwards")
 }
 
@@ -124,27 +127,9 @@ func runDevUpdate(ctx context.Context, o updateOptions, target string, out io.Wr
 		fmt.Fprintln(out, "[i] Dendrite belongs to no synapse; only dendrite itself is rebuilt ('dendrite synapse create' links sibling repos)")
 	}
 
-	st, err := synapse.DefaultStore()
+	warnings, err := syncMembers(ctx, o, syns, out)
 	if err != nil {
 		return err
-	}
-	var warnings []string
-	if !o.noSync {
-		for _, s := range syns {
-			// A synapse on a channel (dendrite install) keeps every member on its tracked branch.
-			rep := synapse.SyncSynapse(ctx, s, synapse.SyncOptions{Pull: true, Link: true, Autostash: o.autostash, Enforce: s.Channel != ""})
-			if rep.Changed {
-				if err := st.Save(s); err != nil {
-					warnings = append(warnings, fmt.Sprintf("saving synapse %s: %v", s.ID, err))
-				}
-			}
-			synapsecmd.PrintSynapseSyncReport(out, rep)
-			for _, m := range rep.Members {
-				if m.Error != "" {
-					warnings = append(warnings, fmt.Sprintf("%s/%s: %s", s.ID, m.Alias, m.Error))
-				}
-			}
-		}
 	}
 
 	if !o.noMembers {
@@ -159,11 +144,72 @@ func runDevUpdate(ctx context.Context, o updateOptions, target string, out io.Wr
 		return err
 	}
 
+	warnings = append(warnings, refreshTests(ctx, o, src, target, out)...)
+
 	// Heal and refresh control plane services if active (e.g. LiteLLM, Postgres, Redis)
 	healActiveServices(ctx, src, out)
 
 	for _, w := range warnings {
 		fmt.Fprintf(out, "    [!] %s\n", w)
+	}
+	return nil
+}
+
+// syncMembers fetches and links the members of syns unless --no-sync is set. What went wrong with a member comes
+// back as a warning.
+func syncMembers(ctx context.Context, o updateOptions, syns []*synapse.Synapse, out io.Writer) ([]string, error) {
+	st, err := synapse.DefaultStore()
+	if err != nil || o.noSync {
+		return nil, err
+	}
+	var warnings []string
+	for _, s := range syns {
+		// A synapse on a channel (dendrite install) keeps every member on its tracked branch.
+		rep := synapse.SyncSynapse(ctx, s, synapse.SyncOptions{Pull: true, Link: true, Autostash: o.autostash, Enforce: s.Channel != ""})
+		if rep.Changed {
+			if err := st.Save(s); err != nil {
+				warnings = append(warnings, fmt.Sprintf("saving synapse %s: %v", s.ID, err))
+			}
+		}
+		synapsecmd.PrintSynapseSyncReport(out, rep)
+		for _, m := range rep.Members {
+			if m.Error != "" {
+				warnings = append(warnings, fmt.Sprintf("%s/%s: %s", s.ID, m.Alias, m.Error))
+			}
+		}
+	}
+	return warnings, nil
+}
+
+// indexTestsLimit is the longest an update waits for the test namespaces.
+var indexTestsLimit = 2 * time.Minute
+
+// refreshTests runs indexTests unless --no-test-index is set and turns a failure into a warning.
+func refreshTests(ctx context.Context, o updateOptions, src, target string, out io.Writer) []string {
+	if o.noTests {
+		return nil
+	}
+	fmt.Fprintf(out, "[+] Refreshing the test namespaces (at most %s)\n", indexTestsLimit)
+	if err := indexTests(ctx, src, target); err != nil {
+		return []string{fmt.Sprintf("test namespaces not refreshed: %v", err)}
+	}
+	return nil
+}
+
+// indexTests has the new binary refresh the test namespaces of the checkout and its peers. It downloads no model
+// and never fails the update: the old namespaces stay when it cannot finish.
+func indexTests(ctx context.Context, src, target string) error {
+	ctx, cancel := context.WithTimeout(ctx, indexTestsLimit)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, target, "test", "index")
+	cmd.Dir, cmd.Env, cmd.WaitDelay = src, append(os.Environ(), "HF_HUB_OFFLINE=1"), 5*time.Second
+	out, err := cmd.CombinedOutput()
+	if ctx.Err() != nil {
+		return fmt.Errorf("stopped after %s; run 'dendrite test index' in %s", indexTestsLimit, src)
+	}
+	if err != nil {
+		lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+		return fmt.Errorf("%w: %s", err, lines[len(lines)-1])
 	}
 	return nil
 }

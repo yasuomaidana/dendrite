@@ -7,7 +7,7 @@ import (
 
 	"Dendrite/pkg/branchpolicy"
 	"Dendrite/pkg/featurebranch"
-	"Dendrite/pkg/pullrequest"
+	"Dendrite/pkg/mergecheck"
 	"Dendrite/pkg/repair"
 )
 
@@ -45,21 +45,21 @@ func open(ctx context.Context, o Options) repo {
 	return r
 }
 
-// merged says why branch counts as merged into the integration branch: its commits are there, or (asked of
-// GitHub, so not offline) its pull request was merged, which is how a squash merge shows. "" when it is not.
+// merged says why branch counts as merged into the integration branch: its commits are there, they were squash
+// merged (both known offline), or (asked of GitHub, so not offline) its pull request was merged. "" when it is not.
 // With started set, a branch that only points at a commit of the integration branch's own history does not
 // count: it is a trunk nothing was committed on yet, not a finished one.
 func (r repo) merged(ctx context.Context, branch string, started bool) string {
-	if isAncestor(ctx, r.dir, "refs/heads/"+branch, r.target) && !(started && r.untouched(ctx, branch)) {
-		return "merged into " + r.pol.Integration
-	}
-	if r.o.Offline {
+	tip, _ := git(ctx, r.dir, "rev-parse", "refs/heads/"+branch)
+	res := mergecheck.Check(ctx, git, r.dir, branch, tip, mergecheck.Options{Offline: r.o.Offline})
+	switch {
+	case res.How == mergecheck.Ancestor && started && r.untouched(ctx, branch):
 		return ""
+	case res.How == mergecheck.PullRequest:
+		return "its pull request into " + res.Into + " was merged"
+	default:
+		return res.String()
 	}
-	if pr, err := pullrequest.View(ctx, r.dir, branch); err == nil && pr.Merged() && pr.Base == r.pol.Integration {
-		return "its pull request into " + r.pol.Integration + " was merged"
-	}
-	return ""
 }
 
 // untouched reports whether branch points at a commit of the integration branch's first-parent history: where

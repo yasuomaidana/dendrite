@@ -6,11 +6,18 @@ import (
 	"Dendrite/pkg/pool/switcher"
 	"context"
 	"fmt"
+	"sync"
 
 	. "Dendrite/pkg/mcpserver"
 )
 
-var DefaultMCPPoolManager = dag.NewPoolManager("")
+// PoolConfigFile is the pool the tools work on; empty means the project's .dendrite/pool.json. Each call opens it,
+// so nothing is read when the package is loaded and no call writes back an old state.
+var PoolConfigFile = ""
+
+// poolAddMu lets one dendrite_pool_add at a time read, change and save the pool.
+var poolAddMu sync.Mutex
+
 var defaultMCPDAGSolver = dag.NewDAGSolver()
 var defaultMCPSwitcher = switcher.NewDependencySwitcher()
 var defaultMCPSplitter = split.NewProjectSplitter()
@@ -69,8 +76,11 @@ func registerPoolTools(s *Server, deps Dependencies) {
 func projectsToResolve(args map[string]interface{}) ([]dag.ProjectInfo, error) {
 	rawDirs, _ := args["directories"].([]interface{})
 	if len(rawDirs) == 0 {
-		_ = DefaultMCPPoolManager.Load()
-		return DefaultMCPPoolManager.List(), nil
+		pm, err := dag.OpenPool(PoolConfigFile)
+		if err != nil {
+			return nil, fmt.Errorf("reading the pool: %w", err)
+		}
+		return pm.List(), nil
 	}
 	var projects []dag.ProjectInfo
 	scanner := dag.NewManifestScanner()
@@ -118,12 +128,15 @@ func poolAddHandler() ToolHandler {
 			}
 		}
 
-		added, err := DefaultMCPPoolManager.Add(dirs...)
+		poolAddMu.Lock()
+		defer poolAddMu.Unlock()
+		pm := dag.NewPoolManager(PoolConfigFile)
+		added, err := pm.Add(dirs...)
 		if err != nil {
 			return ErrorResult("[-] Failed adding projects: %v", err), nil
 		}
 
-		if err := DefaultMCPPoolManager.Save(); err != nil {
+		if err := pm.Save(); err != nil {
 			return nil, fmt.Errorf("saving pool config: %w", err)
 		}
 
@@ -195,8 +208,11 @@ func poolSplitHandler() ToolHandler {
 // poolListHandler handles the dendrite_pool_list tool.
 func poolListHandler() ToolHandler {
 	return func(ctx context.Context, args map[string]interface{}) (*CallToolResult, error) {
-		_ = DefaultMCPPoolManager.Load()
-		projects := DefaultMCPPoolManager.List()
+		pm, err := dag.OpenPool(PoolConfigFile)
+		if err != nil {
+			return ErrorResult("[-] Cannot read the pool: %v", err), nil
+		}
+		projects := pm.List()
 
 		data := IndentJSON(map[string]interface{}{
 			"count":    len(projects),

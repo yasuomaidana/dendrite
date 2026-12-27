@@ -28,6 +28,9 @@ Cortex & Sensory Integration
 | `canvas relate` | Bind a Plane ticket to a UI feature and Penpot frame |
 | `canvas sync` | Sync a UI component with its Penpot frame and Plane ticket |
 | `canvas update-state` | Move a ticket to a new state and record a note |
+| `design` | Connect the project to its Penpot file and check what design work needs |
+| `design connect` | Connect the project to the Penpot file it is built from, and check that it can be read |
+| `design doctor` | Check Penpot, the token, the connected file, the MCP tools, the hook and the test helpers, with the fix for each problem |
 | `serve` | Run the web cockpit and telemetry server in the foreground (Ctrl+C stops it) |
 | `sync` | Extract a UI component's tokens and props and sync them to Penpot and the Plane ticket |
 
@@ -142,6 +145,31 @@ dendrite cortex canvas update-state [flags]
 | `--state` | Target state (In Progress, To Verify, Done) |
 | `--ticket, -t` | Ticket identifier (e.g. DEN-123) |
 
+### `dendrite cortex design connect`
+
+Connect the project to the Penpot file it is built from, and check that it can be read
+
+```bash
+dendrite cortex design connect <file-url>
+```
+
+```bash
+dendrite cortex design connect 'http://localhost:9000/#/workspace?team-id=...&file-id=...'
+```
+
+### `dendrite cortex design doctor`
+
+Check Penpot, the token, the connected file, the MCP tools, the hook and the test helpers, with the fix for each problem
+
+```bash
+dendrite cortex design doctor
+```
+
+```bash
+dendrite cortex design doctor
+dendrite cortex design doctor --json
+```
+
 ### `dendrite cortex serve`
 
 Run the web cockpit and telemetry server in the foreground (Ctrl+C stops it)
@@ -180,4 +208,5 @@ Aliases: `penpot`
 dendrite cortex serve --port 3456
 dendrite cortex sync --file web/src/Button.svelte --ticket DEN-810
 dendrite cortex canvas dispatch --action WRITE_PLAN --prompt "Q4 roadmap"
+dendrite cortex design doctor
 ```

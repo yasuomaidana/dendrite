@@ -158,4 +158,9 @@ func TestEveryLeafHasHelp(t *testing.T) {
 	walk(newRootCmd())
 }
 
-func TestMain(m *testing.M) { clitest.Main(m) }
+func TestMain(m *testing.M) {
+	if os.Getenv(asDendrite) != "" { // mcp_process_test.go starts this binary again as dendrite
+		main()
+	}
+	clitest.Main(m)
+}

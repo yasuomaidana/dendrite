@@ -38,7 +38,8 @@ Every repository we can modify is a Plane project, and repositories that depend 
 
   Where a sidecar has fully replaced a Go implementation, Dendrite only coordinates it and has no fallback; this is the case for retrieval (`dendrite-rag`). The other sidecars still have an in-process Go fallback until they reach parity.
 - **dendrite-mcp-hub** owns:
-  - the MCP JSON-RPC server and tool registry (`pkg/mcpserver`)
+  - the MCP JSON-RPC server, tool registry, result and schema helpers and the tool probe (`pkg/mcpserver`), re-exported by Dendrite's `pkg/mcpserver`
+  - the generic MCP client (`pkg/mcpclient`)
   - the JetBrains bridge (`pkg/jetbrains`)
   - cross-language contract drift monitoring (`pkg/polyglot/contract`)
   - upstream MCP bridges: Penpot, Plane AI, Engram, REA

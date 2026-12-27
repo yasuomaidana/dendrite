@@ -29,6 +29,16 @@ func TestRegularFileExists(t *testing.T) {
 	}
 }
 
+func TestTreeWritesEveryFile(t *testing.T) {
+	files := map[string]string{"a.txt": "one", "b/c.txt": "two"}
+	dir := Tree(t, files)
+	for name, want := range files {
+		got, err := os.ReadFile(filepath.Join(dir, name))
+		Check(t, err)
+		Equal(t, name, string(got), want)
+	}
+}
+
 func TestFreePortIsUsable(t *testing.T) {
 	if p := FreePort(t); p <= 0 || p > 65535 {
 		t.Fatalf("port = %d", p)
@@ -40,6 +50,28 @@ func TestGitInitNamesTheFirstBranch(t *testing.T) {
 	GitInit(t, dir, "trunk")
 	if got := Git(t, dir, "symbolic-ref", "--short", "HEAD"); got != "trunk" {
 		t.Fatalf("branch = %q", got)
+	}
+}
+
+func TestLockSQLiteLocksTheDatabaseUntilRelease(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "x.db")
+	write := func() error { return exec.Command("sqlite3", db, "CREATE TABLE a(b);").Run() }
+	release := LockSQLite(t, db)
+	if write() == nil {
+		t.Error("a write succeeded while the database was locked")
+	}
+	release()
+	release() // a second call does nothing
+	if err := write(); err != nil {
+		t.Errorf("a write after the release: %v", err)
+	}
+}
+
+func TestLockSQLiteStopsTheTestWhenItCannotLock(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "missing", "x.db")
+	r := &recorder{}
+	if msg := failsWith(r, func() { LockSQLite(r, db) }); !strings.Contains(msg, "did not lock") {
+		t.Errorf("message = %q", msg)
 	}
 }
 

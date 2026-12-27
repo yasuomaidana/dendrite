@@ -22,6 +22,8 @@ type (
 	ToolsCapability     = hub.ToolsCapability
 	ResourcesCapability = hub.ResourcesCapability
 	PromptsCapability   = hub.PromptsCapability
+	ProbeSpec           = hub.ProbeSpec
+	ProbeResult         = hub.ProbeResult
 )
 
 // Protocol constants re-exported from dendrite-mcp-hub.
@@ -35,11 +37,35 @@ const (
 	ErrCodeInternalError  = hub.ErrCodeInternalError
 )
 
+// DefaultProbeTimeout bounds every probe that does not set its own.
+const DefaultProbeTimeout = hub.DefaultProbeTimeout
+
 // Errors re-exported from dendrite-mcp-hub.
 var (
 	ErrServerClosed       = hub.ErrServerClosed
 	ErrToolNotFound       = hub.ErrToolNotFound
 	ErrInvalidRequestType = hub.ErrInvalidRequestType
+)
+
+// Helpers re-exported from dendrite-mcp-hub, so the tool packages need one import: tool results, JSON
+// schemas, registration and the probe runner. Fix or extend them in the hub.
+var (
+	TextResult    = hub.TextResult
+	JsonResult    = hub.JsonResult
+	ErrorResult   = hub.ErrorResult
+	ResultOrError = hub.ResultOrError
+	IndentJSON    = hub.IndentJSON
+	ContentText   = hub.ContentText
+
+	TypedProp    = hub.TypedProp
+	ListProp     = hub.ListProp
+	PropsSchema  = hub.PropsSchema
+	ObjectSchema = hub.ObjectSchema
+	AddTool      = hub.AddTool
+
+	ProbeTools       = hub.ProbeTools
+	ProbeOne         = hub.ProbeOne
+	WriteProbeMatrix = hub.WriteProbeMatrix
 )
 
 // Dendrite's identity for the control-plane MCP server.

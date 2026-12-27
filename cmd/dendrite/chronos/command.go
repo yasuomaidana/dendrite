@@ -1,6 +1,7 @@
 package chronos
 
 import (
+	"Dendrite/cmd/dendrite/chronos/design"
 	"Dendrite/cmd/dendrite/chronos/project"
 	"Dendrite/cmd/dendrite/internal/cli"
 	"Dendrite/cmd/dendrite/internal/planecli"
@@ -63,6 +64,7 @@ func NewChronosCmd() *cobra.Command {
 		NewChronosDecisionCmd(),
 		NewChronosCommentsCmd(),
 		newChronosContextCmd(),
+		design.NewCmd(),
 	)
 	return cmd
 }

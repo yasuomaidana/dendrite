@@ -225,6 +225,7 @@ func TestGCUpstreamGoneAndUnpushed(t *testing.T) {
 	gone, _ := m.Create(ctx, "gone", "", "")
 	commitIn(t, gone, "gone.txt")
 	git(t, gone, "push", "-q", "-u", "origin", "gone/main")
+	git(t, repo, "push", "-q", "origin", "gone/main:kept-elsewhere") // another remote branch still holds the work
 	git(t, repo, "push", "-q", "origin", "--delete", "gone/main")
 	git(t, repo, "fetch", "-q", "--prune", "origin")
 

@@ -163,7 +163,7 @@ dendrite rag search <query...> [flags]
 
 | Flag | Description |
 | :--- | :--- |
-| `--corpus` | Corpus filter: all, code, docs, or tickets (the rendered Plane tickets) (default: all) |
+| `--corpus` | Corpus filter: all, code, docs, tickets (the rendered Plane tickets), or test_helpers, test_specs, e2e_fixtures (filled by dendrite test index; searched in the whole synapse unless --scope is given) (default: all) |
 | `--min-score` | Minimum relevance score filter |
 | `--project` | Project directory to search (default: .) |
 | `--scope` | project (this directory) or synapse (every member of a synapse, merged by rank) (default: project) |

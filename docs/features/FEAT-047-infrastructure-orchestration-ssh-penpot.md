@@ -78,7 +78,7 @@ sequenceDiagram
 - **Covers Plane Ticket**: `DEND-402`
 - **Acceptance Criteria**:
   1. `dendrite service start penpot` spins up PostgreSQL, Redis, backend, frontend, and exporter.
-  2. Penpot MCP bridge responds to design token queries.
+  2. The `penpot_*` MCP tools read the designs (`--verify-mcp` fails otherwise).
 - **Replication & Evaluation Instructions**:
   ```bash
   # 1. Start Penpot stack

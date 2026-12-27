@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/yasuomaidana/dendrite-mcp-hub/pkg/jetbrains"
 
+	"Dendrite/pkg/env/bootstrap/skills"
 	"Dendrite/pkg/synapseide"
 )
 
@@ -70,4 +72,27 @@ func writeMCPConfigs(root string, dryRun bool) (created, updated []string, err e
 		}
 	}
 	return created, updated, errors.Join(errs...)
+}
+
+// MissingAgentFiles lists what `dendrite soma prepare` would write so that every agent can work with designs, and
+// is not there: the MCP configurations that name the dendrite server, and the design skill.
+func MissingAgentFiles(root string) []string {
+	var missing []string
+	for _, rel := range mcpConfigPaths {
+		var config struct {
+			Servers map[string]any `json:"mcpServers"`
+		}
+		data, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		_ = json.Unmarshal(data, &config) // a file that cannot be read names no server
+		if config.Servers["dendrite"] == nil {
+			missing = append(missing, rel)
+		}
+	}
+	for _, dir := range skillDirs {
+		rel := dir + "/" + skills.Design + "/SKILL.md"
+		if !fileExists(filepath.Join(root, filepath.FromSlash(rel))) {
+			missing = append(missing, rel)
+		}
+	}
+	return missing
 }

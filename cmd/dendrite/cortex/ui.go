@@ -1,6 +1,7 @@
 package cortex
 
 import (
+	"Dendrite/cmd/dendrite/cortex/design"
 	"Dendrite/cmd/dendrite/internal/cli"
 	"Dendrite/pkg/server"
 	"Dendrite/pkg/ui/penpot"
@@ -24,8 +25,9 @@ func NewCortexCmd() *cobra.Command {
 		"ui", "cortex-cockpit")
 	cmd.Example = "dendrite cortex serve --port 3456\n" +
 		"dendrite cortex sync --file web/src/Button.svelte --ticket DEN-810\n" +
-		"dendrite cortex canvas dispatch --action WRITE_PLAN --prompt \"Q4 roadmap\""
-	cmd.AddCommand(newCortexServeCmd(), newCortexSyncCmd(), newCortexCanvasCmd())
+		"dendrite cortex canvas dispatch --action WRITE_PLAN --prompt \"Q4 roadmap\"\n" +
+		"dendrite cortex design doctor"
+	cmd.AddCommand(newCortexServeCmd(), newCortexSyncCmd(), newCortexCanvasCmd(), design.NewCmd())
 	return cmd
 }
 

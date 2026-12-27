@@ -6,7 +6,7 @@ sidebar_label: "dendrite_query_context"
 
 # dendrite_query_context
 
-Everything needed to start on a ticket: description, acceptance criteria, plan, state and the files it names. Call it right after claiming.
+Everything needed to start on a ticket: description, acceptance criteria, plan, state, the files it names and the Penpot design it links. Call it right after claiming.
 
 ## Input Schema
 

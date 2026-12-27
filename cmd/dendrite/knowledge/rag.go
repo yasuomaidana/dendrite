@@ -6,6 +6,7 @@ import (
 	"Dendrite/pkg/rag"
 	"Dendrite/pkg/synapse"
 	"Dendrite/pkg/synapsesearch"
+	testindex "Dendrite/pkg/testintel/index"
 	"Dendrite/pkg/ticketindex"
 	"context"
 	"fmt"
@@ -93,6 +94,9 @@ func newRagSearchCmd() *cobra.Command {
 		Args:  cli.MinArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			query := strings.Join(args, " ")
+			if testindex.IsNamespace(corpus) && !cmd.Flags().Changed("scope") {
+				scope = testScope(cmd.OutOrStdout(), project, synapseID)
+			}
 			switch strings.ToLower(scope) {
 			case "", "project":
 			case "synapse":
@@ -100,15 +104,7 @@ func newRagSearchCmd() *cobra.Command {
 			default:
 				return cli.UsageErrorf("invalid --scope %q: use project or synapse", scope)
 			}
-			searchProject, searchCorpus, err := ticketindex.Resolve(cmd.Context(), project, corpus)
-			if err != nil {
-				return err
-			}
-			res, err := rag.NewRetriever().Retrieve(cmd.Context(), searchProject, query, rag.SearchOptions{
-				TopK:     topK,
-				MinScore: float32(minScore),
-				Corpus:   searchCorpus,
-			}, false)
+			res, err := searchProject(cmd.Context(), project, query, rag.SearchOptions{TopK: topK, MinScore: float32(minScore), Corpus: corpus})
 			if err != nil {
 				return err
 			}
@@ -129,11 +125,48 @@ func newRagSearchCmd() *cobra.Command {
 	}
 	cli.AddProjectFlag(cmd, &project, ".", "Project directory to search")
 	cmd.Flags().IntVarP(&topK, "top-k", "k", 10, "Maximum number of hits")
-	cmd.Flags().StringVar(&corpus, "corpus", "all", "Corpus filter: all, code, docs, or tickets (the rendered Plane tickets)")
+	cmd.Flags().StringVar(&corpus, "corpus", "all", "Corpus filter: all, code, docs, tickets (the rendered Plane tickets), or "+
+		"test_helpers, test_specs, e2e_fixtures (filled by dendrite test index; searched in the whole synapse unless --scope is given)")
 	cmd.Flags().Float64Var(&minScore, "min-score", 0, "Minimum relevance score filter")
 	cmd.Flags().StringVar(&scope, "scope", "project", "project (this directory) or synapse (every member of a synapse, merged by rank)")
 	cmd.Flags().StringVar(&synapseID, "synapse", "", "With --scope synapse: the synapse to search (default: the one containing this project)")
 	return cmd
+}
+
+// searchProject searches one project's index: a test namespace, the rendered tickets, or the code and docs.
+func searchProject(ctx context.Context, project, query string, opts rag.SearchOptions) (rag.Retrieval, error) {
+	if testindex.IsNamespace(opts.Corpus) {
+		chunks, err := searchTests(ctx, project, query, opts.TopK, opts.Corpus)
+		return rag.Retrieval{Chunks: chunks, IndexStatus: opts.Corpus}, err
+	}
+	project, corpus, err := ticketindex.Resolve(ctx, project, opts.Corpus)
+	if err != nil {
+		return rag.Retrieval{}, err
+	}
+	opts.Corpus = corpus
+	return rag.NewRetriever().Retrieve(ctx, project, query, opts, false)
+}
+
+// searchTests is testindex.Search for one member of a synapse; a member without a hit is named, because it may
+// never have been indexed.
+func searchTests(ctx context.Context, dir, query string, topK int, namespace string) ([]rag.Chunk, error) {
+	hits, err := testindex.Search(ctx, dir, query, topK, namespace)
+	if err == nil && len(hits) == 0 {
+		err = fmt.Errorf("nothing found in %s (fill it with `dendrite test index`)", namespace)
+	}
+	return hits, err
+}
+
+// testScope is where a test namespace is searched by default: the project's synapse, or the project alone when
+// it has none to pick.
+func testScope(out io.Writer, project, synapseID string) string {
+	if _, err := pickSynapse(project, synapseID); err != nil && synapseID == "" {
+		if !cli.Globals.JSON {
+			fmt.Fprintf(out, "[i] Searching this project only: %v\n", err)
+		}
+		return "project"
+	}
+	return "synapse"
 }
 
 func newRagContextCmd() *cobra.Command {
@@ -329,7 +362,11 @@ func runSynapseSearch(ctx context.Context, out io.Writer, project, synapseID, qu
 	if corpus == "all" || corpus == "" {
 		corpus = ""
 	}
-	hits, notes, err := synapsesearch.Search(ctx, syn, query, synapsesearch.Options{TopK: topK, Corpus: corpus}, nil)
+	var search synapsesearch.Searcher
+	if testindex.IsNamespace(corpus) {
+		search = searchTests
+	}
+	hits, notes, err := synapsesearch.Search(ctx, syn, query, synapsesearch.Options{TopK: topK, Corpus: corpus}, search)
 	if err != nil {
 		return err
 	}

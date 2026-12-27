@@ -39,6 +39,7 @@ var handlers = map[string]handler{
 	"pe.parse":               peParse,
 	"bin.inspect":            binInspect,
 	"bin.functions":          binFunctions,
+	"extract.tests":          extractTests,
 }
 
 func main() {
