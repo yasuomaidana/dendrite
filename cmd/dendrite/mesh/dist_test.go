@@ -4,14 +4,18 @@ import (
 	"Dendrite/cmd/dendrite/internal/cli"
 	"Dendrite/cmd/dendrite/internal/clitest"
 	"Dendrite/cmd/dendrite/internal/planecli"
+	"Dendrite/pkg/distcodebase"
 	"Dendrite/pkg/tracker/plane"
 	"Dendrite/pkg/workspace"
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 )
 
 func TestMesh_ReadCommands(t *testing.T) {
@@ -51,6 +55,37 @@ func TestMesh_ReadCommands(t *testing.T) {
 	}
 	if out, code := cliOutput(t, "mesh", "resolve", capability, "--json"); code != cli.ExitOK || !strings.Contains(out, "{") {
 		t.Fatalf("resolve --json: exit %d\n%s", code, out)
+	}
+}
+
+// The catalogue is read when a mesh command runs, not when the command tree is built: every dendrite command
+// builds the tree.
+func TestMesh_ReadsTheOwnedProjectsWhenItRuns(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("DENDRITE_HOME", home)
+	write := func(body string) {
+		if err := os.WriteFile(filepath.Join(home, distcodebase.OwnedConfigFile), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(cmd *cobra.Command, args ...string) string {
+		var buf bytes.Buffer
+		if err := clitest.RunWith(context.Background(), &buf, cmd, args...); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, buf.String())
+		}
+		return buf.String()
+	}
+
+	cmd := NewMeshCmd()
+	write("[[library]]\nname = \"PixelLib\"\ncapabilities = [\"imaging\"]\n")
+	if out := run(cmd, "mesh", "resolve", "imaging"); !strings.Contains(out, "PixelLib") || strings.Contains(out, "[!]") {
+		t.Errorf("resolve imaging:\n%s", out)
+	}
+	write("[[library]\n")
+	for _, args := range [][]string{{"mesh", "sources"}, {"mesh", "interop", "coordinate", "app", "lib", "streaming"}} {
+		if out := run(NewMeshCmd(), args...); !strings.Contains(out, "[!]") || !strings.Contains(out, distcodebase.OwnedConfigFile) {
+			t.Errorf("%v does not say that the file is broken:\n%s", args, out)
+		}
 	}
 }
 

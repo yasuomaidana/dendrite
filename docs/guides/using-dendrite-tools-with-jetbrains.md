@@ -79,8 +79,8 @@ Once `.ai/mcp/mcp.json` is configured, open the **AI Assistant** or **Junie** to
 - *"Decompose this project into modular sub-packages and find existing libraries using `dendrite_dist_decompose`."*
 
 #### B. Cross-Project Interoperability
-- *"We are working on Docula and need SIMD blend modes from Oxipix. Use `dendrite_dist_interop` to coordinate the feature request and generate an interim fallback with a TODO."*
-- *"Reconcile the interop ticket `interop-docula-oxipix-...` using `dendrite_dist_interop` now that Oxipix is updated."*
+- *"We are working on DocsEngine and need SIMD blend modes from PixelLib. Use `dendrite_dist_interop` to coordinate the feature request and generate an interim fallback with a TODO."*
+- *"Reconcile the interop ticket `interop-docsengine-pixellib-...` using `dendrite_dist_interop` now that PixelLib is updated."*
 
 #### C. Plane Project Management
 - *"Query all active issues and milestones from Plane v2 using `dendrite_plane_issues`."*

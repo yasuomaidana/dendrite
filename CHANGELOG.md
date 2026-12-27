@@ -4,6 +4,10 @@ All notable changes to Dendrite are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Changed
+
+- **Dendrite names no project outside its own ecosystem (DEN-976):** the library catalogue behind the `dendrite_dist_*` tools and `dendrite mesh` no longer has any user's own repositories built in. Your own libraries now come from `~/.dendrite/distcodebase.toml` (`[[source]]` and `[[library]]`) and from the members of your synapses, and still rank first. A synapse member has no language or capabilities, so list a library in the file when `dendrite mesh resolve <capability>` should find it. What cannot be read is left out with a warning. The format is in `docs/features/FEAT-026-distributed-codebase-ecosystem.md`. Examples, tests and docs use neutral names.
+
 ## [0.1.1] - 2026-12-27
 
 **Before you update:** Playwright now starts with Bun when `bunx` is on the `PATH`; it was always `npx`. Set `DENDRITE_NPM_LAUNCHER=npx` in `~/.dendrite/.env` to keep npx (DEN-1136).
@@ -75,7 +79,7 @@ Versions are per package: Dendrite and each sidecar (`dendrite-plane`, `dendrite
 
 - **OxiLLaMa (DEN-933):** the engine (`pkg/inference/oxillama.go`, `EngineOxiLLaMa`), its triage engine, the gateway route and updater branch, the `oxillama` agent of the job dispatcher, the `oxillama run` fallback of commit synthesis, the installer probe and its models-directory layout (`~/.oxillama`). The Rust-toolchain check of the installer script no longer mentions it.
 - **The canned `spike serve` server (DEN-426):** `pkg/inference/oxillama_server.go` answered chat requests with fixed text (`synthesizeResponse`) instead of a model. It is deleted; Ctrl+C on `spike serve` now releases the session's hold, and the server stops after the idle grace or with `dendrite spike stop`.
-- **Built-in Tier-1 source references (DEN-889):** `pkg/query/reuse` shipped carla-sensor-rs, oxipix and docula (at their old `cool-japan` URLs) as default references. The registry now starts empty and holds only what the user registers with `AddRef`, and a corrupt `refs.json` is reported instead of overwritten with defaults. ADR-0002 (adopt carla-sensor-rs for kinematics) is deleted.
+- **Built-in Tier-1 source references (DEN-889):** `pkg/query/reuse` shipped three external repositories (at their old URLs) as default references. The registry now starts empty and holds only what the user registers with `AddRef`, and a corrupt `refs.json` is reported instead of overwritten with defaults. ADR-0002 (adopt carla-sensor-rs for kinematics) is deleted.
 
 ### Fixed
 

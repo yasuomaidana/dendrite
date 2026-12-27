@@ -15,7 +15,7 @@ import (
 func synapseRepos(t *testing.T) (self, peer string) {
 	t.Helper()
 	t.Setenv("DENDRITE_HOME", t.TempDir())
-	self, peer = filepath.Join(t.TempDir(), "docula"), filepath.Join(t.TempDir(), "oxipix")
+	self, peer = filepath.Join(t.TempDir(), "app"), filepath.Join(t.TempDir(), "imagelib")
 	var ids []string
 	for _, d := range []string{self, peer} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
@@ -32,8 +32,8 @@ func synapseRepos(t *testing.T) (self, peer string) {
 		t.Fatal(err)
 	}
 	s := &synapse.Synapse{ID: "mesh", Name: "mesh", State: synapse.StateActive, Members: []synapse.Member{
-		{ProjectID: ids[0], Alias: "docula", Role: synapse.RoleConsumer, PathHint: self, PlaneProject: "DOC"},
-		{ProjectID: ids[1], Alias: "oxipix", Role: synapse.RoleProducer, PathHint: peer, PlaneProject: "OXI"},
+		{ProjectID: ids[0], Alias: "app", Role: synapse.RoleConsumer, PathHint: self, PlaneProject: "DOC"},
+		{ProjectID: ids[1], Alias: "imagelib", Role: synapse.RoleProducer, PathHint: peer, PlaneProject: "IMG"},
 	}}
 	if err := st.Save(s); err != nil {
 		t.Fatal(err)
@@ -43,8 +43,8 @@ func synapseRepos(t *testing.T) (self, peer string) {
 
 const wantSynapsesSection = "\n## Synapses\n" +
 	"This project belongs to the synapses below. Its peers are other repositories it depends on or is used by; ask a peer for a feature instead of editing its code.\n\n" +
-	"### mesh (you are `docula`)\n" +
-	"- **oxipix** (producer) - Plane project OXI\n\n" +
+	"### mesh (you are `app`)\n" +
+	"- **imagelib** (producer) - Plane project IMG\n\n" +
 	"To ask a peer for a feature, file a ticket in its Plane project:\n" +
 	"```bash\n" +
 	"dendrite chronos request <peer-alias> --name \"...\" --desc \"goal and acceptance criteria\" [--synapse <id>] [--from <TICKET>]\n" +

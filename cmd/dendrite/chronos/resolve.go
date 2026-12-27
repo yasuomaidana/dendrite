@@ -33,5 +33,5 @@ func resolvePlaneTicketUUID(ctx context.Context, client *plane.Client, raw strin
 	return "", fmt.Errorf("ticket '%s' not found in Plane", raw)
 }
 
-// otherProjectTicketRegex matches a ticket reference with a Plane project identifier: OXI-12.
+// otherProjectTicketRegex matches a ticket reference with a Plane project identifier: PROJ-12.
 var otherProjectTicketRegex = regexp.MustCompile(`^([A-Z][A-Z0-9]{0,11})-(\d+)$`)

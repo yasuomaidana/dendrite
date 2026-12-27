@@ -9,8 +9,8 @@ import (
 
 // InteropRequest defines a cross-project feature dependency coordination.
 type InteropRequest struct {
-	RequesterProject  string `json:"requester_project"`  // e.g. "Docula"
-	DependencyProject string `json:"dependency_project"` // e.g. "Oxipix"
+	RequesterProject  string `json:"requester_project"`  // e.g. "DocsEngine"
+	DependencyProject string `json:"dependency_project"` // e.g. "PixelLib"
 	FeatureRequested  string `json:"feature_requested"`  // e.g. "blend_modes_simd"
 	AllowFallback     bool   `json:"allow_fallback"`     // Whether requester can continue with stub/interim impl
 	InterimFallback   string `json:"interim_fallback,omitempty"`
@@ -42,6 +42,13 @@ func NewInteropCoordinator(registry *Registry) *InteropCoordinator {
 		registry:      registry,
 		coordinations: make(map[string]*InteropCoordination),
 	}
+}
+
+// UseRegistry replaces the registry that says which projects are owned; the coordinations stay.
+func (c *InteropCoordinator) UseRegistry(registry *Registry) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.registry = registry
 }
 
 // CoordinateFeature handles a feature gap in an owned dependency, generating unblocking fallbacks.

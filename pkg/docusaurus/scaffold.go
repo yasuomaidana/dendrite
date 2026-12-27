@@ -406,8 +406,8 @@ export default function ShareHub(): JSX.Element {
                 Connects across multiple repositories and partner projects:
               </p>
               <ul>
-                <li><strong>Docula / Nayapima ERP</strong>: Integrated enterprise schemas and business specs.</li>
-                <li><strong>semdag / Oxipix</strong>: High-performance visual and compute engine libraries.</li>
+                <li><strong>Owned projects</strong>: the repositories listed in <code>distcodebase.toml</code> and the synapse members.</li>
+                <li><strong>Curated libraries</strong>: the open-source catalogue Dendrite resolves capabilities against.</li>
                 <li><strong>Plane v2 / Jira</strong>: Live authoritative ticket tracing and milestone synchronization.</li>
               </ul>
               <div style={{marginTop: '1.5rem'}}>

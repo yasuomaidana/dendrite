@@ -15,77 +15,61 @@ import (
 	"Dendrite/pkg/workspace"
 )
 
-func TestRegistry_DefaultsAndPriorityResolution(t *testing.T) {
-	reg := NewDefaultRegistry()
-
+func TestRegistry_OwnedSourceComesFirst(t *testing.T) {
+	reg := ownedRegistry(t)
 	sources := reg.ListSources()
-	if len(sources) < 7 {
-		t.Fatalf("expected at least 7 default sources, got %d", len(sources))
+	if len(sources) < 7 || len(reg.ListLibraries()) < 7 {
+		t.Fatalf("expected at least 7 sources and libraries, got %d and %d", len(sources), len(reg.ListLibraries()))
 	}
-
-	// Verify priority sorting (Priority 1 first)
-	if sources[0].Priority != 1 || sources[0].ID != "src-own-yasuomaidana" {
+	if sources[0].Priority != 1 || sources[0].ID != "src-own-acme" {
 		t.Errorf("expected Priority 1 own source first, got ID=%s Priority=%d", sources[0].ID, sources[0].Priority)
 	}
+}
 
-	// Verify libraries catalog
-	libs := reg.ListLibraries()
-	if len(libs) < 7 {
-		t.Fatalf("expected at least 7 default libraries, got %d", len(libs))
-	}
-
-	// Verify specific required libraries exist
-	requiredLibs := []string{"wgpu", "turso", "diesel", "diesel-cte-ext", "Docula", "semdag", "Oxipix"}
-	for _, reqName := range requiredLibs {
-		found := false
-		for _, l := range libs {
-			if strings.EqualFold(l.Name, reqName) {
-				found = true
-				break
-			}
-		}
-		if !found {
-			t.Errorf("required library %s missing from catalog", reqName)
+// hasLibrary reports whether libs holds a library named name, case-insensitively.
+func hasLibrary(libs []LibraryEntry, name string) bool {
+	for _, l := range libs {
+		if strings.EqualFold(l.Name, name) {
+			return true
 		}
 	}
+	return false
+}
 
-	// Test Capability Resolution in Priority Order
-	// 1. Resolve GPU rendering -> wgpu
-	gpuLib, found := reg.ResolveCapability("gpu-rendering", "rust")
-	if !found || gpuLib.Name != "wgpu" {
-		t.Errorf("expected wgpu for gpu-rendering, got %+v (found=%t)", gpuLib, found)
+func TestRegistry_CatalogHoldsCuratedAndOwnedLibraries(t *testing.T) {
+	libs := ownedRegistry(t).ListLibraries()
+	for _, name := range []string{"wgpu", "turso", "diesel", "diesel-cte-ext", "DocsEngine", "GraphLib", "PixelLib"} {
+		if !hasLibrary(libs, name) {
+			t.Errorf("required library %s missing from catalog", name)
+		}
 	}
+}
 
-	// 2. Resolve CTE -> diesel-cte-ext
-	cteLib, found := reg.ResolveCapability("cte", "rust")
-	if !found || cteLib.Name != "diesel-cte-ext" {
-		t.Errorf("expected diesel-cte-ext for cte, got %+v (found=%t)", cteLib, found)
+func TestRegistry_ResolvesCapabilitiesInPriorityOrder(t *testing.T) {
+	reg := ownedRegistry(t)
+	tests := []struct {
+		capability, want string
+		owned            bool
+	}{
+		{"gpu-rendering", "wgpu", false},
+		{"cte", "diesel-cte-ext", false},
+		{"edge-db", "turso", false},
+		{"pixels", "PixelLib", true},
 	}
+	for _, tt := range tests {
+		lib, found := reg.ResolveCapability(tt.capability, "rust")
+		if !found || lib.Name != tt.want || lib.IsOwned != tt.owned {
+			t.Errorf("%s: got %+v (found=%t), want %s (owned=%t)", tt.capability, lib, found, tt.want, tt.owned)
+		}
+	}
+}
 
-	// 3. Resolve edge DB -> turso
-	dbLib, found := reg.ResolveCapability("edge-db", "rust")
-	if !found || dbLib.Name != "turso" {
-		t.Errorf("expected turso for edge-db, got %+v (found=%t)", dbLib, found)
-	}
-
-	// 4. Resolve pixels / imaging -> Oxipix (Priority 1)
-	pixLib, found := reg.ResolveCapability("pixels", "rust")
-	if !found || pixLib.Name != "Oxipix" || !pixLib.IsOwned || pixLib.Priority != 1 {
-		t.Errorf("expected owned Oxipix for pixels, got %+v (found=%t)", pixLib, found)
-	}
-
-	// Verify IsOwnedLibrary
-	if !reg.IsOwnedLibrary("Oxipix") {
-		t.Error("expected Oxipix to be owned")
-	}
-	if !reg.IsOwnedLibrary("Docula") {
-		t.Error("expected Docula to be owned")
-	}
-	if reg.IsOwnedLibrary("wgpu") {
-		t.Error("expected wgpu NOT to be owned")
-	}
-	if reg.IsOwnedLibrary("unknown-lib") {
-		t.Error("expected unknown-lib NOT to be owned")
+func TestRegistry_IsOwnedLibrary(t *testing.T) {
+	reg := ownedRegistry(t)
+	for name, want := range map[string]bool{"PixelLib": true, "DocsEngine": true, "wgpu": false, "unknown-lib": false} {
+		if got := reg.IsOwnedLibrary(name); got != want {
+			t.Errorf("IsOwnedLibrary(%s) = %t, want %t", name, got, want)
+		}
 	}
 }
 
@@ -154,7 +138,7 @@ func TestRegistry_AddSourceAndErrorCases(t *testing.T) {
 }
 
 func TestDecomposer_ForcedModularAndScenarios(t *testing.T) {
-	reg := NewDefaultRegistry()
+	reg := ownedRegistry(t)
 	decomposer := NewDecomposer(reg)
 
 	// Scenario 1: Monolithic project is forcibly divided by default
@@ -178,48 +162,32 @@ func TestDecomposer_ForcedModularAndScenarios(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to decompose project: %v", err)
 	}
-
-	if !plan.ForcedModular {
-		t.Error("expected ForcedModular to be true by default")
+	if !plan.ForcedModular || plan.TotalModules != 5 {
+		t.Fatalf("expected a forced modular plan of 5 modules, got forced=%t modules=%d", plan.ForcedModular, plan.TotalModules)
 	}
-	if plan.TotalModules != 5 {
-		t.Errorf("expected 5 modules, got %d", plan.TotalModules)
-	}
-
-	// render-pipeline should reuse wgpu
-	renderMod := plan.Modules[0]
-	if renderMod.Strategy != StrategyReuseLibrary || renderMod.MatchedLibrary == nil || renderMod.MatchedLibrary.Name != "wgpu" {
-		t.Errorf("render-pipeline expected to reuse wgpu, got: %+v", renderMod)
-	}
-
-	// storage-engine had technical benefit specified -> develop custom
-	storageMod := plan.Modules[1]
-	if storageMod.Strategy != StrategyDevelopCustom || !strings.Contains(storageMod.DevelopCustomReason, "zero-allocation") {
-		t.Errorf("storage-engine expected custom implementation with technical benefit, got: %+v", storageMod)
-	}
-
-	// hierarchical-query should reuse diesel-cte-ext
-	cteMod := plan.Modules[2]
-	if cteMod.Strategy != StrategyReuseLibrary || cteMod.MatchedLibrary == nil || cteMod.MatchedLibrary.Name != "diesel-cte-ext" {
-		t.Errorf("hierarchical-query expected to reuse diesel-cte-ext, got: %+v", cteMod)
-	}
-
-	// pixel-processor should reuse Oxipix (Priority 1)
-	pixMod := plan.Modules[3]
-	if pixMod.Strategy != StrategyReuseLibrary || pixMod.MatchedLibrary == nil || pixMod.MatchedLibrary.Name != "Oxipix" {
-		t.Errorf("pixel-processor expected to reuse Oxipix, got: %+v", pixMod)
-	}
-
-	// custom-kernel had explicit user override
-	customMod := plan.Modules[4]
-	if customMod.Strategy != StrategyDevelopCustom || !customMod.UserRequestedCustom {
-		t.Errorf("custom-kernel expected explicit user request, got: %+v", customMod)
-	}
-
-	// Error test: empty project name
-	_, err = decomposer.DecomposeProject(DecomposeRequest{ProjectName: ""})
-	if err != ErrEmptyProjectName {
+	checkReuse(t, plan.Modules[0], "wgpu")
+	checkCustom(t, plan.Modules[1], false, "zero-allocation")
+	checkReuse(t, plan.Modules[2], "diesel-cte-ext")
+	checkReuse(t, plan.Modules[3], "PixelLib")
+	checkCustom(t, plan.Modules[4], true, "")
+	if _, err := decomposer.DecomposeProject(DecomposeRequest{ProjectName: ""}); err != ErrEmptyProjectName {
 		t.Errorf("expected ErrEmptyProjectName, got %v", err)
+	}
+}
+
+// checkReuse requires the module to reuse the library named lib.
+func checkReuse(t *testing.T, m ModuleDefinition, lib string) {
+	t.Helper()
+	if m.Strategy != StrategyReuseLibrary || m.MatchedLibrary == nil || m.MatchedLibrary.Name != lib {
+		t.Errorf("%s expected to reuse %s, got: %+v", m.Name, lib, m)
+	}
+}
+
+// checkCustom requires the module to be developed in-house, at the user's request or for a stated reason.
+func checkCustom(t *testing.T, m ModuleDefinition, userRequested bool, reason string) {
+	t.Helper()
+	if m.Strategy != StrategyDevelopCustom || m.UserRequestedCustom != userRequested || !strings.Contains(m.DevelopCustomReason, reason) {
+		t.Errorf("%s expected custom development (user=%t, reason %q), got: %+v", m.Name, userRequested, reason, m)
 	}
 }
 
@@ -253,74 +221,47 @@ func TestDecomposer_REAEvidenceIntegration(t *testing.T) {
 }
 
 func TestInteropCoordinator_FullLifecycle(t *testing.T) {
-	reg := NewDefaultRegistry()
-	coordinator := NewInteropCoordinator(reg)
-
-	// Scenario 3: Docula depends on Oxipix. Oxipix lacks blend_modes_simd.
-	// Since Oxipix is user-owned (Priority 1), coordinator creates interop ticket and unblocks Docula with fallback.
-	req := InteropRequest{
-		RequesterProject:  "Docula",
-		DependencyProject: "Oxipix",
-		FeatureRequested:  "blend_modes_simd",
-		AllowFallback:     true,
-	}
-
-	coord, err := coordinator.CoordinateFeature(req)
+	coordinator := NewInteropCoordinator(ownedRegistry(t))
+	// DocsEngine depends on PixelLib, which lacks blend_modes_simd. PixelLib is owned (Priority 1), so the
+	// coordinator files an interop request and unblocks DocsEngine with a fallback.
+	coord, err := coordinator.CoordinateFeature(InteropRequest{RequesterProject: "DocsEngine", DependencyProject: "PixelLib",
+		FeatureRequested: "blend_modes_simd", AllowFallback: true})
 	if err != nil {
 		t.Fatalf("failed to coordinate feature: %v", err)
 	}
-
-	if !coord.DependencyIsOwned {
-		t.Error("expected Oxipix to be flagged as user-owned (Priority 1)")
+	checkCoordinated(t, coordinator, coord)
+	if done, err := coordinator.CompleteDependencyFeature(coord.ID); err != nil || done.State != InteropDependencyCompleted {
+		t.Fatalf("complete dependency feature = %+v, %v; want state %s", done, err, InteropDependencyCompleted)
 	}
-	if coord.State != InteropUnblockedWithFallback {
-		t.Errorf("expected state %s, got %s", InteropUnblockedWithFallback, coord.State)
+	reconciled, err := coordinator.ReconcileProject(coord.ID)
+	if err != nil || reconciled.Status != "successfully_reconciled" || !strings.Contains(reconciled.PatchGenerated, "use pixellib::blend_modes_simd;") {
+		t.Errorf("unexpected reconciliation: %+v, %v", reconciled, err)
 	}
-	if !strings.Contains(coord.FallbackTODO, "TODO(interop:Oxipix)") {
-		t.Errorf("expected TODO marker for Oxipix, got %s", coord.FallbackTODO)
-	}
-
-	// Verify prompt generation for local LLM (Ollama)
-	prompt := coordinator.FormatLocalLLMPrompt(coord)
-	if !strings.Contains(prompt, "Docula") || !strings.Contains(prompt, "Oxipix") {
-		t.Errorf("malformed local LLM prompt: %s", prompt)
-	}
-
-	// oxipix completes feature
-	updatedCoord, err := coordinator.CompleteDependencyFeature(coord.ID)
-	if err != nil {
-		t.Fatalf("failed to complete dependency feature: %v", err)
-	}
-	if updatedCoord.State != InteropDependencyCompleted {
-		t.Errorf("expected state %s, got %s", InteropDependencyCompleted, updatedCoord.State)
-	}
-
-	// Reconcile in Docula (removes interim fallback, applies native crate call)
-	reconcileResult, err := coordinator.ReconcileProject(coord.ID)
-	if err != nil {
-		t.Fatalf("failed to reconcile project: %v", err)
-	}
-	if reconcileResult.Status != "successfully_reconciled" || !strings.Contains(reconcileResult.PatchGenerated, "use oxipix::blend_modes_simd;") {
-		t.Errorf("unexpected reconciliation result: %+v", reconcileResult)
-	}
-
-	// Get & List coordinations
-	retrieved, err := coordinator.GetCoordination(coord.ID)
-	if err != nil || retrieved.State != InteropIntegrated {
+	if retrieved, err := coordinator.GetCoordination(coord.ID); err != nil || retrieved.State != InteropIntegrated {
 		t.Errorf("failed to retrieve coordination: %v", err)
 	}
-	list := coordinator.ListCoordinations()
-	if len(list) != 1 {
-		t.Errorf("expected 1 coordination, got %d", len(list))
+	if n := len(coordinator.ListCoordinations()); n != 1 {
+		t.Errorf("expected 1 coordination, got %d", n)
 	}
+}
 
-	// Error handling
-	_, err = coordinator.GetCoordination("non-existent")
-	if err != ErrCoordinationNotFound {
+// checkCoordinated requires an owned dependency, a fallback with its TODO and a prompt naming both projects.
+func checkCoordinated(t *testing.T, coordinator *InteropCoordinator, coord *InteropCoordination) {
+	t.Helper()
+	if !coord.DependencyIsOwned || coord.State != InteropUnblockedWithFallback || !strings.Contains(coord.FallbackTODO, "TODO(interop:PixelLib)") {
+		t.Errorf("unexpected coordination: %+v", coord)
+	}
+	if prompt := coordinator.FormatLocalLLMPrompt(coord); !strings.Contains(prompt, "DocsEngine") || !strings.Contains(prompt, "PixelLib") {
+		t.Errorf("malformed local LLM prompt: %s", prompt)
+	}
+}
+
+func TestInteropCoordinator_Errors(t *testing.T) {
+	coordinator := NewInteropCoordinator(ownedRegistry(t))
+	if _, err := coordinator.GetCoordination("non-existent"); err != ErrCoordinationNotFound {
 		t.Errorf("expected ErrCoordinationNotFound, got %v", err)
 	}
-	_, err = coordinator.CoordinateFeature(InteropRequest{})
-	if err != ErrEmptyProjectName {
+	if _, err := coordinator.CoordinateFeature(InteropRequest{}); err != ErrEmptyProjectName {
 		t.Errorf("expected ErrEmptyProjectName, got %v", err)
 	}
 }

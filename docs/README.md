@@ -173,7 +173,7 @@ dendrite dist sources --query "wgpu"
 dendrite dist decompose --target game-renderer
 
 # 5. Dispatch cross-project feature request with interim fallback TODOs (Scenario 3)
-dendrite dist interop --source Docula --target Oxipix --feature simd-blend-modes
+dendrite dist interop --source DocsEngine --target PixelLib --feature simd-blend-modes
 
 # 6. Spawn a new Rust satellite project and create Plane v2 project (Scenarios 2 & 4)
 dendrite dist spawn --name carla-sensor-rs --lang rust --plane

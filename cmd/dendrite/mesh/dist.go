@@ -22,7 +22,6 @@ func NewMeshCmd() *cobra.Command {
 		"dendrite mesh decompose my-emulator ./spec.md\n" +
 		"dendrite mesh spawn auth-svc ../auth-svc go --satellite --no-plane"
 
-	reg := distcodebase.NewDefaultRegistry()
 	cmd.AddCommand(
 		&cobra.Command{
 			Use:     "sources",
@@ -30,37 +29,43 @@ func NewMeshCmd() *cobra.Command {
 			Short:   "List codebase sources and registered libraries",
 			Args:    cli.NoArgs,
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return runMeshSources(reg, cmd.OutOrStdout())
+				return runMeshSources(loadRegistry(cmd), cmd.OutOrStdout())
 			},
 		},
-		&cobra.Command{
-			Use:   "resolve <capability> [language]",
-			Short: "Find the highest-priority library that provides a capability",
-			Args:  cli.RangeArgs(1, 2),
-			RunE: func(cmd *cobra.Command, args []string) error {
-				lang := ""
-				if len(args) > 1 {
-					lang = args[1]
-				}
-				return runMeshResolve(reg, args[0], lang, cmd.OutOrStdout())
-			},
-		},
-		&cobra.Command{
-			Use:   "decompose <project> [target-spec]",
-			Short: "Plan a forced modular decomposition into reused libraries, custom modules and satellites",
-			Args:  cli.RangeArgs(1, 2),
-			RunE: func(cmd *cobra.Command, args []string) error {
-				target := ""
-				if len(args) > 1 {
-					target = args[1]
-				}
-				return runMeshDecompose(reg, args[0], target, cmd.OutOrStdout())
-			},
-		},
-		newMeshInteropCmd(reg),
+		catalogueCmd("resolve <capability> [language]",
+			"Find the highest-priority library that provides a capability", runMeshResolve),
+		catalogueCmd("decompose <project> [target-spec]",
+			"Plan a forced modular decomposition into reused libraries, custom modules and satellites", runMeshDecompose),
+		newMeshInteropCmd(),
 		newMeshSpawnCmd(),
 	)
 	return cmd
+}
+
+// loadRegistry reads the catalogue with the user's own projects, and warns about those it could not read. It
+// runs inside a command, because every dendrite command builds this command tree.
+func loadRegistry(cmd *cobra.Command) *distcodebase.Registry {
+	reg := distcodebase.NewDefaultRegistry()
+	if err := reg.LoadErr(); err != nil {
+		fmt.Fprintf(cmd.ErrOrStderr(), "[!] Some of your own projects are left out: %v\n", err)
+	}
+	return reg
+}
+
+// catalogueCmd is a command over the catalogue with one argument and an optional second one.
+func catalogueCmd(use, short string, run func(reg *distcodebase.Registry, first, second string, out io.Writer) error) *cobra.Command {
+	return &cobra.Command{
+		Use:   use,
+		Short: short,
+		Args:  cli.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			second := ""
+			if len(args) > 1 {
+				second = args[1]
+			}
+			return run(loadRegistry(cmd), args[0], second, cmd.OutOrStdout())
+		},
+	}
 }
 
 func runMeshSources(reg *distcodebase.Registry, out io.Writer) error {
@@ -135,15 +140,16 @@ func runMeshDecompose(reg *distcodebase.Registry, project, target string, out io
 
 // newMeshInteropCmd builds the cross-project feature coordination subtree.
 // Coordinations live in memory, so complete and reconcile only see ones made in the same process.
-func newMeshInteropCmd(reg *distcodebase.Registry) *cobra.Command {
+func newMeshInteropCmd() *cobra.Command {
 	cmd := cli.NewGroupCmd("interop", "Coordinate a feature an owned dependency is missing", "")
-	coord := distcodebase.NewInteropCoordinator(reg)
+	coord := distcodebase.NewInteropCoordinator(distcodebase.NewRegistry())
 	cmd.AddCommand(
 		&cobra.Command{
 			Use:   "coordinate <requester> <dependency> <feature>",
 			Short: "Open a coordination and emit an unblocking fallback marker",
 			Args:  cli.ExactArgs(3),
 			RunE: func(cmd *cobra.Command, args []string) error {
+				coord.UseRegistry(loadRegistry(cmd))
 				c, err := coord.CoordinateFeature(distcodebase.InteropRequest{
 					RequesterProject:  args[0],
 					DependencyProject: args[1],

@@ -64,7 +64,7 @@ func TestNewClientFromEnv_UsesRepoLink(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteLink(root, ProjectLink{Identifier: "OXI", ProjectID: "proj-oxi", Workspace: "other-ws"}); err != nil {
+	if err := WriteLink(root, ProjectLink{Identifier: "PROJ", ProjectID: "proj-other", Workspace: "other-ws"}); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PLANE_API_KEY", "test-token")
@@ -76,8 +76,8 @@ func TestNewClientFromEnv_UsesRepoLink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.ProjectID() != "proj-oxi" || c.WorkspaceSlug() != "other-ws" {
-		t.Errorf("client = %s/%s; want other-ws/proj-oxi", c.WorkspaceSlug(), c.ProjectID())
+	if c.ProjectID() != "proj-other" || c.WorkspaceSlug() != "other-ws" {
+		t.Errorf("client = %s/%s; want other-ws/proj-other", c.WorkspaceSlug(), c.ProjectID())
 	}
 
 	t.Setenv("PLANE_PROJECT_ID", "explicit")
@@ -88,10 +88,10 @@ func TestNewClientFromEnv_UsesRepoLink(t *testing.T) {
 
 func TestSuggestIdentifier(t *testing.T) {
 	cases := map[string]string{
-		"embedag":                          "EMBEDAG",
-		"dendrite-core-rs":                 "DENDRITECO",
-		"introduction-to-machine-learning": "INTRODUCTI",
-		"diesel_json_path":                 "DIESELJSON",
+		"embedag":                         "EMBEDAG",
+		"dendrite-core-rs":                "DENDRITECO",
+		"long-hyphenated-repository-name": "LONGHYPHEN",
+		"typed_json_path":                 "TYPEDJSONP",
 	}
 	for in, want := range cases {
 		if got := SuggestIdentifier(in); got != want {

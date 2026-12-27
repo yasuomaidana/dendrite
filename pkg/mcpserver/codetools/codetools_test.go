@@ -1,6 +1,7 @@
 package codetools_test
 
 import (
+	"Dendrite/pkg/distcodebase"
 	"Dendrite/pkg/mcpserver/catalog"
 	"Dendrite/pkg/mcpserver/codetools"
 	"Dendrite/pkg/mcpserver/mcptest"
@@ -958,6 +959,7 @@ func TestTools_DistCodebase(t *testing.T) {
 }
 
 func testTools_DistCodebaseStep1(t *testing.T) *Server {
+	t.Setenv("DENDRITE_HOME", t.TempDir())
 	srv := NewServer(ServerConfig{})
 	catalog.RegisterDefaultTools(srv, Dependencies{})
 	return srv
@@ -973,6 +975,11 @@ func testTools_DistCodebaseStep2(t *testing.T, srv *Server) {
 func testTools_DistCodebaseStep3(t *testing.T, srv *Server) {
 	req2 := `{"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "dendrite_dist_sources", "arguments": {"priority": 1, "language": "rust"}}}`
 	mcptest.MustHandle(t, srv, req2, "dist_sources with filters failed")
+	// The curated catalogue (priority 2) is Rust: a Rust filter keeps its libraries, a Go filter drops them.
+	curated := `{"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "dendrite_dist_sources", "arguments": {"priority": 2, "language": "rust"}}}`
+	mcptest.MustHandle(t, srv, curated, "dist_sources over the curated catalogue failed")
+	other := `{"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "dendrite_dist_sources", "arguments": {"priority": 2, "language": "go"}}}`
+	mcptest.MustHandle(t, srv, other, "dist_sources filtered to another language failed")
 }
 
 // testTools_DistCodebaseStep4: 3. dendrite_dist_decompose: valid
@@ -989,7 +996,7 @@ func testTools_DistCodebaseStep5(t *testing.T, srv *Server) {
 
 // testTools_DistCodebaseStep6: 5. dendrite_dist_interop: action "coordinate"
 func testTools_DistCodebaseStep6(t *testing.T, srv *Server) {
-	coordReq := `{"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "dendrite_dist_interop", "arguments": {"action": "coordinate", "requester_project": "docula", "dependency_project": "oxipix", "feature_requested": "svg_render", "allow_fallback": true}}}`
+	coordReq := `{"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "dendrite_dist_interop", "arguments": {"action": "coordinate", "requester_project": "docsengine", "dependency_project": "pixellib", "feature_requested": "svg_render", "allow_fallback": true}}}`
 	mcptest.MustHandle(t, srv, coordReq, "interop coordinate failed")
 }
 
@@ -1035,7 +1042,60 @@ func TestDistCodebaseMCPTools(t *testing.T) {
 	testDistCodebaseMCPToolsStep9(t, callTool, err, coordID)
 }
 
+// distHome is a server with a Dendrite home of its own, whose owned projects a test can change.
+type distHome struct {
+	home string
+	call func(name string, args map[string]interface{}) (*CallToolResult, error)
+}
+
+func newDistHome(t *testing.T) distHome {
+	srv, ctx := testDistCodebaseMCPToolsStep1(t)
+	return distHome{home: os.Getenv("DENDRITE_HOME"), call: testDistCodebaseMCPToolsStep2(t, srv, ctx)}
+}
+
+func (d distHome) write(t *testing.T, body string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(d.home, distcodebase.OwnedConfigFile), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// expect calls a tool and requires each of wants in its answer.
+func (d distHome) expect(t *testing.T, name string, args map[string]interface{}, wants ...string) {
+	t.Helper()
+	res, err := d.call(name, args)
+	if err != nil || res.IsError {
+		t.Fatalf("%s: %+v, %v", name, res, err)
+	}
+	var out strings.Builder
+	for _, c := range res.Content {
+		out.WriteString(c.Text + "\n")
+	}
+	for _, want := range wants {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("%s: no %q in\n%s", name, want, out.String())
+		}
+	}
+}
+
+// A running server follows the owned projects of the Dendrite home, and says when they cannot be read.
+func TestDistToolsFollowTheOwnedProjects(t *testing.T) {
+	d := newDistHome(t)
+	coordinate := map[string]interface{}{"action": "coordinate", "requester_project": "App", "dependency_project": "PixelLib", "feature_requested": "f"}
+	d.expect(t, "dendrite_dist_interop", coordinate, `"dependency_is_owned": false`)
+
+	d.write(t, "[[library]]\nname = \"PixelLib\"\ncapabilities = [\"imaging\"]\n")
+	d.expect(t, "dendrite_dist_sources", map[string]interface{}{"query": "imaging"}, "PixelLib")
+	d.expect(t, "dendrite_dist_interop", coordinate, `"dependency_is_owned": true`)
+
+	d.write(t, "[[library]\n")
+	d.expect(t, "dendrite_dist_sources", nil, "warning: ", distcodebase.OwnedConfigFile)
+	d.expect(t, "dendrite_dist_decompose", map[string]interface{}{"project_name": "emu"}, "warning: ", distcodebase.OwnedConfigFile)
+	d.expect(t, "dendrite_dist_interop", coordinate, "warning: ", distcodebase.OwnedConfigFile)
+}
+
 func testDistCodebaseMCPToolsStep1(t *testing.T) (*Server, context.Context) {
+	t.Setenv("DENDRITE_HOME", t.TempDir())
 	srv := NewServer(ServerConfig{})
 	catalog.RegisterDefaultTools(srv, Dependencies{DevStatus: "../../DEV_STATUS.md"})
 	ctx := context.Background()
@@ -1105,16 +1165,16 @@ func testDistCodebaseMCPToolsStep5(t *testing.T, callTool func(name string, args
 func testDistCodebaseMCPToolsStep6(t *testing.T, callTool func(name string, args map[string]interface{}) (*CallToolResult, error), err error) string {
 	resInterop, err := callTool("dendrite_dist_interop", map[string]interface{}{
 		"action":             "coordinate",
-		"requester_project":  "Docula",
-		"dependency_project": "Oxipix",
+		"requester_project":  "DocsEngine",
+		"dependency_project": "PixelLib",
 		"feature_requested":  "simd_blend_rgba",
 		"allow_fallback":     true,
 	})
 	if err != nil {
 		t.Fatalf("failed to coordinate interop: %v", err)
 	}
-	if !strings.Contains(resInterop.Content[0].Text, "TODO(interop:Oxipix)") {
-		t.Errorf("expected Oxipix TODO in interop, got: %s", resInterop.Content[0].Text)
+	if !strings.Contains(resInterop.Content[0].Text, "TODO(interop:PixelLib)") {
+		t.Errorf("expected PixelLib TODO in interop, got: %s", resInterop.Content[0].Text)
 	}
 	var coordMap map[string]interface{}
 	_ = json.Unmarshal([]byte(resInterop.Content[0].Text), &coordMap)

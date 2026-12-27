@@ -84,7 +84,7 @@ func NewWorkCmd() *cobra.Command {
 	return cmd
 }
 
-// ticketShaped matches names like DEN-123 or KAKEBO-12.
+// ticketShaped matches names like DEN-123 or PROJ-12.
 var ticketShaped = regexp.MustCompile(`^[A-Z][A-Z0-9]*-[0-9]+$`)
 
 // startTicketForCopy starts the ticket a working copy is named after: it must exist, and it moves to In Progress

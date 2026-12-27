@@ -1,6 +1,6 @@
 # Penpot ↔ Code ↔ Plane: readiness audit and triad specification (2026-11)
 
-> Ticket DEN-832 (spec) · implementation DEN-835 (service readiness), DEN-836 (triad glue), DMCP-2 (mcp-hub Penpot upstream), after DEN-433 (HTTP transport) and DEN-434 (symbol hashes). Penpot governs UI/UX design tokens, web components and storefront vector assets; the first consumer is the MAPI UI library (Plane project MAPIFE).
+> Ticket DEN-832 (spec) · implementation DEN-835 (service readiness), DEN-836 (triad glue), DMCP-2 (mcp-hub Penpot upstream), after DEN-433 (HTTP transport) and DEN-434 (symbol hashes). Penpot governs UI/UX design tokens, web components and vector assets; the first consumer is the UI library of the use-case project, tracked in that project's own Plane project.
 
 ## Readiness audit (2026-11-03)
 
@@ -38,17 +38,17 @@
 - A drift check (design token or prop-contract mismatch between Penpot and the code) posts a comment on the ticket; excess drift can gate `chronos finish` the same way the EGM drift report does (S7).
 - Ticket ↔ dev-environment gating already exists (ticket lock, `hook pre-edit`, finish gate) and closes the triangle.
 
-## MAPI co-development playbook (use case, not design)
+## Use-case co-development playbook (use case, not design)
 
-MAPI-internal decisions live in MAPIFE; Dendrite only provides the rails. The expected flow once the chain reaches each point:
+Decisions internal to the use-case project live in its own Plane project; Dendrite only provides the rails. The expected flow once the chain reaches each point:
 
-1. **After DEN-833** — MAPIFE splits `frontend/` into Bun workspace packages (rendering lib, UI components, apps); `dendrite meiosis` registers them, `pool resolve` gives the dependency order. Precondition on the human side: land or park the ~123 uncommitted changes on `frontend/` branch `plan` first.
-2. **After DEN-834** — MAPIFE scaffolds the print-layout Rust module with `--audit-library-reuse` (2-D rectangle packing / nesting crates from crates.io before any hand-written layout math), bridged by WASM or NAPI-RS under Bun.
-3. **From DEN-427 on** — every MAPI+Dendrite co-dev session feeds Engram traces; ~2 weeks of these satisfy the S5 (DEN-428) soak.
-4. **After DEN-434** — several agents work disjoint mapi packages concurrently under symbol leases.
+1. **After DEN-833** — the use-case project splits its app into Bun workspace packages; `dendrite meiosis` registers them, `pool resolve` gives the dependency order.
+2. **After DEN-834** — the use-case project scaffolds a Rust module with `--audit-library-reuse` (existing crates from crates.io before hand-written code), bridged by WASM or NAPI-RS under Bun.
+3. **From DEN-427 on** — every use-case + Dendrite co-dev session feeds Engram traces; ~2 weeks of these satisfy the S5 (DEN-428) soak.
+4. **After DEN-434** — several agents work disjoint packages of the use-case project concurrently under symbol leases.
 5. **After DEN-836** — UI tickets carry Penpot frame links; prompts arrive design-token-enriched; implementation status flows back to Penpot.
 
 ## Out of scope
-- Redesigning mapi's repo layout, package boundaries or business logic (user decision 2026-11-03: MAPI is a use case).
+- Redesigning a use-case project's repo layout, package boundaries or business logic (user decision 2026-11-03: external projects are use cases).
 - Building a Penpot MCP server by hand if the official one fits — DMCP-3 decides the deployment shape first (adopt-vs-build rule).
-- Kakebo projects stay paused in `dendrite store` and the vesicle scheduler while the MVP runs.
+- Paused projects stay paused in `dendrite store` and the vesicle scheduler while the MVP runs.
