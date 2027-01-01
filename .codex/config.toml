@@ -1,0 +1,7 @@
+[mcp_servers.dendrite]
+command = "dendrite"
+args = ["inter", "serve", "--profile", "core"]
+
+[mcp_servers.dendrite-synapse-dendrite-ecosystem]
+command = "dendrite"
+args = ["inter", "serve", "--synapse", "dendrite-ecosystem"]

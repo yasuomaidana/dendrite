@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/pelletier/go-toml/v2"
 	"github.com/yasuomaidana/dendrite-mcp-hub/pkg/jetbrains"
 
 	"Dendrite/pkg/env/bootstrap/skills"
@@ -15,8 +16,8 @@ import (
 )
 
 // mcpConfigPaths are the MCP configuration files of the agent families, relative to the repository root:
-// Claude Code, Antigravity (AGY) and JetBrains. All three get the same servers.
-var mcpConfigPaths = []string{".mcp.json", ".agents/mcp.json", ".ai/mcp/mcp.json"}
+// Claude Code, Antigravity (AGY) JetBrains and Codex. All four get the same servers.
+var mcpConfigPaths = []string{".mcp.json", ".agents/mcp.json", ".ai/mcp/mcp.json", codexConfig}
 
 type mcpServer struct {
 	name  string
@@ -53,14 +54,22 @@ func writeMCPConfigs(root string, dryRun bool) (created, updated []string, err e
 		before, readErr := os.ReadFile(path)
 		existed := readErr == nil
 		var failed error
-		for _, s := range servers {
-			if _, upsertErr := jetbrains.UpsertMCPServer(path, s.name, s.entry); upsertErr != nil {
-				failed = fmt.Errorf("%s: %w", rel, upsertErr)
-				break
+		if rel == codexConfig {
+			if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
+				failed = readErr
+			} else {
+				failed = addCodexServers(path, before, servers)
+			}
+		} else {
+			for _, s := range servers {
+				if _, upsertErr := jetbrains.UpsertMCPServer(path, s.name, s.entry); upsertErr != nil {
+					failed = upsertErr
+					break
+				}
 			}
 		}
 		if failed != nil {
-			errs = append(errs, failed)
+			errs = append(errs, fmt.Errorf("%s: %w", rel, failed))
 			continue
 		}
 		after, _ := os.ReadFile(path)
@@ -83,6 +92,13 @@ func MissingAgentFiles(root string) []string {
 			Servers map[string]any `json:"mcpServers"`
 		}
 		data, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		if rel == codexConfig {
+			var cfg codexSettings
+			if toml.Unmarshal(data, &cfg) != nil || cfg.Servers["dendrite"] == nil {
+				missing = append(missing, rel)
+			}
+			continue
+		}
 		_ = json.Unmarshal(data, &config) // a file that cannot be read names no server
 		if config.Servers["dendrite"] == nil {
 			missing = append(missing, rel)
