@@ -12,6 +12,19 @@ import (
 	"testing"
 )
 
+// TestMain points DENDRITE_HOME at a temporary directory so Prepare never writes the
+// developer's ~/.dendrite/rag.env.
+func TestMain(m *testing.M) {
+	home, err := os.MkdirTemp("", "dendrite-home-*")
+	if err != nil {
+		panic(err)
+	}
+	os.Setenv("DENDRITE_HOME", home)
+	code := m.Run()
+	os.RemoveAll(home)
+	os.Exit(code)
+}
+
 // preparedProject is a Go project with a hand-written CLAUDE.md after one Prepare run.
 func preparedProject(t *testing.T) (root string, p *Preparer, report *PrepareReport) {
 	t.Helper()

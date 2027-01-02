@@ -74,8 +74,13 @@ func TestEnsureRstestAddsItWhereTestsNeedIt(t *testing.T) {
 		t.Errorf("notes = %v", notes)
 	}
 
+	checkRstestAddFailure(t, root)
+}
+
+func checkRstestAddFailure(t *testing.T, root string) {
+	t.Helper()
 	cargoAddRstest = func(string, string) error { return errors.New("no cargo") }
-	changed, notes = ensureRstest(root, false)
+	changed, notes := ensureRstest(root, false)
 	if len(changed) != 0 || len(notes) != 2 || !strings.Contains(notes[0]+notes[1], `rstest = "0.28.0"`) {
 		t.Errorf("a failing cargo: changed %v, notes %v", changed, notes)
 	}
