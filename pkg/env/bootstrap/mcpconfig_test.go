@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pelletier/go-toml/v2"
+
 	"Dendrite/pkg/synapse"
 	"Dendrite/pkg/testkit"
 )
@@ -66,7 +68,7 @@ func TestMCPConfigsAreTheSameForClaudeAGYAndJetBrains(t *testing.T) {
 	inSynapses(t, "dendrite-ecosystem")
 	root := t.TempDir()
 	created, updated, err := writeMCPConfigs(root, false)
-	if err != nil || len(created) != 3 || len(updated) != 0 {
+	if err != nil || len(created) != 4 || len(updated) != 0 {
 		t.Fatalf("created=%v updated=%v err=%v", created, updated, err)
 	}
 	claude := readServers(t, filepath.Join(root, ".mcp.json"))
@@ -93,7 +95,7 @@ func TestMCPConfigsKeepOtherServersAndKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	created, updated, err := writeMCPConfigs(root, false)
-	if err != nil || len(created) != 2 || len(updated) != 1 || updated[0] != ".mcp.json" {
+	if err != nil || len(created) != 3 || len(updated) != 1 || updated[0] != ".mcp.json" {
 		t.Fatalf("created=%v updated=%v err=%v", created, updated, err)
 	}
 	servers := readServers(t, path)
@@ -120,8 +122,8 @@ func TestAMalformedMCPConfigIsLeftAloneAndTheOthersAreStillWritten(t *testing.T)
 	if data, _ := os.ReadFile(bad); string(data) != "{not json" {
 		t.Errorf("the malformed file was overwritten: %s", data)
 	}
-	if len(created) != 2 {
-		t.Errorf("created = %v: the other two files should still be written", created)
+	if len(created) != 3 {
+		t.Errorf("created = %v: the other three files should still be written", created)
 	}
 }
 
@@ -192,4 +194,46 @@ func TestMissingAgentFiles(t *testing.T) {
 	testkit.WriteFile(t, filepath.Join(root, ".mcp.json"), `{"mcpServers":{"other":{}}}`, 0o644)
 	testkit.WriteFile(t, filepath.Join(root, ".agents", "mcp.json"), `{broken`, 0o644)
 	testkit.Equal(t, "configurations without dendrite", strings.Join(MissingAgentFiles(root), " "), ".mcp.json .agents/mcp.json")
+}
+
+func TestCodexSharedServers(t *testing.T) {
+	inSynapses(t, "team")
+	root := t.TempDir()
+	path := filepath.Join(root, codexConfig)
+	const existing = "# personal\n[mcp_servers.mine]\ncommand='mine'\n"
+	testkit.WriteFile(t, path, existing, 0600)
+	_, _, err := writeMCPConfigs(root, false)
+	testkit.Check(t, err)
+	data, err := os.ReadFile(path)
+	testkit.Check(t, err)
+	if !strings.HasPrefix(string(data), existing) {
+		t.Fatal("lost user settings")
+	}
+	var cfg struct {
+		Servers map[string]struct {
+			Command string
+			Args    []string
+		} `toml:"mcp_servers"`
+	}
+	testkit.Check(t, toml.Unmarshal(data, &cfg))
+	for _, s := range mcpServersFor(root) {
+		got := cfg.Servers[s.name]
+		if got.Command != s.entry.Command || !reflect.DeepEqual(got.Args, s.entry.Args) {
+			t.Errorf("%s = %+v", s.name, got)
+		}
+	}
+}
+
+func TestInvalidCodexSettingsStayIntact(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, codexConfig)
+	const invalid = "[broken"
+	testkit.WriteFile(t, path, invalid, 0600)
+	_, _, err := writeMCPConfigs(root, false)
+	if err == nil || !strings.Contains(err.Error(), codexConfig) {
+		t.Fatalf("expected Codex config error, got %v", err)
+	}
+	data, err := os.ReadFile(path)
+	testkit.Check(t, err)
+	testkit.Equal(t, "original TOML", string(data), invalid)
 }
