@@ -6,19 +6,68 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
 )
 
-// RstestRequirement is the dependency every Rust crate with tests carries: the tests use the rstest crate
-// (#[rstest], #[case], #[values], #[fixture]) instead of functions that imitate it.
+// RstestRequirement is the fallback for projects without a declared rstest requirement.
 const RstestRequirement = "0.28.0"
 
+// A shared dependency is added by name so cargo inherits its version and features.
+type rstestSpec struct {
+	requirement string
+	shared      bool
+}
+
+// Only interpolate Cargo version syntax into agent instructions.
+var cargoRequirement = regexp.MustCompile(`^[a-zA-Z0-9.*+^~<>=, -]+$`)
+
+func projectRstest(root string) rstestSpec {
+	var m struct {
+		Workspace struct {
+			Dependencies map[string]any `toml:"dependencies"`
+		} `toml:"workspace"`
+		Dev map[string]any `toml:"dev-dependencies"`
+	}
+	data, err := os.ReadFile(filepath.Join(root, "Cargo.toml"))
+	if err != nil || toml.Unmarshal(data, &m) != nil {
+		return rstestSpec{requirement: RstestRequirement}
+	}
+	dep, shared := m.Workspace.Dependencies["rstest"]
+	if !shared {
+		dep = m.Dev["rstest"]
+	}
+	version, _ := dep.(string)
+	if table, ok := dep.(map[string]any); ok {
+		version, _ = table["version"].(string)
+	}
+	version = strings.TrimSpace(version)
+	if !shared && (!cargoRequirement.MatchString(version) || !rstestRecent(version)) {
+		version = RstestRequirement
+	}
+	return rstestSpec{requirement: version, shared: shared}
+}
+
+func (s rstestSpec) example() string {
+	if !cargoRequirement.MatchString(s.requirement) {
+		return "rstest.workspace = true"
+	}
+	return fmt.Sprintf("rstest = %q", s.requirement)
+}
+
+func (s rstestSpec) argument() string {
+	if s.shared {
+		return "rstest"
+	}
+	return "rstest@" + s.requirement
+}
+
 // cargoAddRstest adds rstest to the dev-dependencies of the crate in dir. A seam for tests.
-var cargoAddRstest = func(dir string) error {
-	out, err := exec.Command("cargo", "add", "--dev", "--quiet", "--manifest-path", filepath.Join(dir, "Cargo.toml"), "rstest@"+RstestRequirement).CombinedOutput()
+var cargoAddRstest = func(dir, dependency string) error {
+	out, err := exec.Command("cargo", "add", "--dev", "--quiet", "--manifest-path", filepath.Join(dir, "Cargo.toml"), dependency).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("cargo add rstest: %w: %s", err, strings.TrimSpace(string(out)))
 	}
@@ -28,6 +77,7 @@ var cargoAddRstest = func(dir string) error {
 // ensureRstest makes every Rust crate under root that has tests depend on rstest 0.28 or later, and lists
 // the manifests it changed (or would change) and what it could not do.
 func ensureRstest(root string, dryRun bool) (changed, notes []string) {
+	spec := projectRstest(root)
 	for _, dir := range rustCrates(root) {
 		if !hasRustTests(dir) {
 			continue
@@ -35,7 +85,7 @@ func ensureRstest(root string, dryRun bool) (changed, notes []string) {
 		manifest, _ := os.ReadFile(filepath.Join(dir, "Cargo.toml"))
 		if ok, inherited := rstestDeclared(manifest); ok {
 			if inherited {
-				notes = append(notes, "rstest of "+rel(root, dir)+" comes from the workspace: keep [workspace.dependencies] rstest at "+RstestRequirement)
+				notes = append(notes, "rstest of "+rel(root, dir)+" comes from the workspace: "+spec.example())
 			}
 			continue
 		}
@@ -44,8 +94,8 @@ func ensureRstest(root string, dryRun bool) (changed, notes []string) {
 			changed = append(changed, name)
 			continue
 		}
-		if err := cargoAddRstest(dir); err != nil {
-			notes = append(notes, "could not add rstest to "+name+": "+err.Error()+` (add rstest = "`+RstestRequirement+`" to [dev-dependencies])`)
+		if err := cargoAddRstest(dir, spec.argument()); err != nil {
+			notes = append(notes, "could not add rstest to "+name+": "+err.Error()+" (add "+spec.example()+" to [dev-dependencies])")
 			continue
 		}
 		changed = append(changed, name)

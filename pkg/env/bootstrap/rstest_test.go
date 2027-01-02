@@ -60,7 +60,7 @@ func TestEnsureRstestAddsItWhereTestsNeedIt(t *testing.T) {
 	var asked []string
 	prev := cargoAddRstest
 	t.Cleanup(func() { cargoAddRstest = prev })
-	cargoAddRstest = func(dir string) error { asked = append(asked, filepath.Base(dir)); return nil }
+	cargoAddRstest = func(dir, _ string) error { asked = append(asked, filepath.Base(dir)); return nil }
 
 	dry, _ := ensureRstest(root, true)
 	if len(dry) != 1 || dry[0] != filepath.Join("needs", "Cargo.toml") || len(asked) != 0 {
@@ -74,15 +74,20 @@ func TestEnsureRstestAddsItWhereTestsNeedIt(t *testing.T) {
 		t.Errorf("notes = %v", notes)
 	}
 
-	cargoAddRstest = func(string) error { return errors.New("no cargo") }
-	changed, notes = ensureRstest(root, false)
+	checkRstestAddFailure(t, root)
+}
+
+func checkRstestAddFailure(t *testing.T, root string) {
+	t.Helper()
+	cargoAddRstest = func(string, string) error { return errors.New("no cargo") }
+	changed, notes := ensureRstest(root, false)
 	if len(changed) != 0 || len(notes) != 2 || !strings.Contains(notes[0]+notes[1], `rstest = "0.28.0"`) {
 		t.Errorf("a failing cargo: changed %v, notes %v", changed, notes)
 	}
 }
 
 func TestCargoAddRstestReportsAFailure(t *testing.T) {
-	if err := cargoAddRstest(t.TempDir()); err == nil || !strings.Contains(err.Error(), "cargo add rstest") {
+	if err := cargoAddRstest(t.TempDir(), "rstest"); err == nil || !strings.Contains(err.Error(), "cargo add rstest") {
 		t.Errorf("a directory with no manifest: %v", err)
 	}
 }
@@ -91,6 +96,25 @@ func TestRstestRecentComparesMajorAndMinor(t *testing.T) {
 	for req, want := range map[string]bool{"0.28.0": true, "0.27.9": false, "^0.28": true, "1.0": true, "0": false, "=0.9.1": false} {
 		if got := rstestRecent(req); got != want {
 			t.Errorf("rstestRecent(%q) = %v", req, got)
+		}
+	}
+}
+
+func TestProjectRstest(t *testing.T) {
+	root := t.TempDir()
+	for _, tc := range []struct{ manifest, example, arg string }{
+		{"[workspace.dependencies]\nrstest = {version = '=0.30.2', features = []}", `rstest = "=0.30.2"`, "rstest"},
+		{"[workspace.dependencies.rstest]\npath = 'local'", "rstest.workspace = true", "rstest"},
+		{"[dev-dependencies]\nrstest = '^0.31'", `rstest = "^0.31"`, "rstest@^0.31"},
+		{"[workspace]", `rstest = "0.28.0"`, "rstest@" + RstestRequirement},
+		{"invalid", `rstest = "0.28.0"`, "rstest@" + RstestRequirement},
+	} {
+		if err := os.WriteFile(filepath.Join(root, "Cargo.toml"), []byte(tc.manifest), 0644); err != nil {
+			t.Fatal(err)
+		}
+		spec := projectRstest(root)
+		if spec.example() != tc.example || spec.argument() != tc.arg {
+			t.Errorf("%q: %v", tc.manifest, spec)
 		}
 	}
 }
