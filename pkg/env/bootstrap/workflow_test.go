@@ -326,3 +326,42 @@ func TestPrepareWritesTheDesignSkillForEveryAgentOnce(t *testing.T) {
 	testkit.Check(t, err)
 	testkit.Equal(t, "files changed by a second run", len(created)+len(updated), 0)
 }
+
+func TestPreparePreservesWorkspaceRstest(t *testing.T) {
+	root := t.TempDir()
+	manifest := "[workspace]\nmembers = [\"member\"]\n[workspace.dependencies]\nrstest = \"0.29.1\"\n"
+	member := "[package]\nname = \"member\"\nversion = \"0.1.0\"\n[dev-dependencies]\nrstest.workspace = true\n"
+	writeCrate(t, filepath.Join(root, "member"), member, withTests)
+	if err := os.WriteFile(filepath.Join(root, "Cargo.toml"), []byte(manifest), 0644); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		report, err := NewPreparer().Prepare(t.Context(), PrepareOptions{ProjectPath: root, SyncSkills: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(strings.Join(report.Notes, " "), RstestRequirement) {
+			t.Error(report.Notes)
+		}
+		checkRstestGuidance(t, root)
+		for file, want := range map[string]string{"Cargo.toml": manifest, "member/Cargo.toml": member} {
+			if got, err := os.ReadFile(filepath.Join(root, file)); err != nil || string(got) != want {
+				t.Errorf("%s changed: %s (%v)", file, got, err)
+			}
+		}
+	}
+}
+
+func checkRstestGuidance(t *testing.T, root string) {
+	t.Helper()
+	files := []string{"AGENTS.md", ".agents/rules.md"}
+	for _, dir := range skillDirs {
+		files = append(files, filepath.Join(dir, DendriteWorkflowSkill, "SKILL.md"))
+	}
+	for _, name := range files {
+		data, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil || !strings.Contains(string(data), `rstest = "0.29.1"`) || strings.Contains(string(data), RstestRequirement) {
+			t.Errorf("stale or missing rstest rule in %s: %v", name, err)
+		}
+	}
+}

@@ -501,7 +501,7 @@ func TestStrategiesRuleValidates(t *testing.T) {
 
 func TestStrategiesRuleAdvises(t *testing.T) {
 	advice := Defaults().Duplication.StrategyAdvice()
-	for _, w := range []string{"helper function", "macro", `rstest = "0.28.0"`, "#[case]", "#[fixture]"} {
+	for _, w := range []string{"helper function", "macro", "rstest crate at the version declared in Cargo.toml", "#[case]", "#[fixture]"} {
 		if !strings.Contains(advice, w) {
 			t.Errorf("advice misses %q: %s", w, advice)
 		}

@@ -68,7 +68,7 @@ type Duplication struct {
 var strategyAdvice = map[string]string{
 	"helper_function": "extract the repeated logic into a helper function the copies call",
 	"macro":           "where a function cannot express it (repeated items, impls, match arms, test bodies), generate the copies with a macro (macro_rules!, a decorator, a template)",
-	"rstest":          "in Rust tests use the rstest crate (rstest = \"0.28.0\"): #[case] for constants, #[values] for matrices, #[fixture] for setup",
+	"rstest":          "in Rust tests use the rstest crate at the version declared in Cargo.toml: #[case] for constants, #[values] for matrices, #[fixture] for setup",
 }
 
 // StrategyAdvice is the sentence that tells an agent how this project removes duplicated code.
